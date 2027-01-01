@@ -1,8 +1,9 @@
 name: Fabrika Kotlin
 on:
   push:
-    branches: [engine/kotlin-voxels]
+    branches: [main]
   pull_request:
+    branches: [main]
     paths: ['kotlin/**', 'assets/**', '.github/workflows/voxels.yml']
   workflow_dispatch:
 permissions:
