@@ -49,12 +49,12 @@ class VehiclePhysics(private val city:Boolean, private val streets:Streets=Stree
                 continue
             }
             // Merge intact cells into horizontal runs only in the changed building.
-            for(row in 0..13) {
-                val cy=y+row*.5f+.25f
+            for(row in 0..27) {
+                val cy=y+row*.25f+.125f
                 var start=0
-                for(col in 0..14) {
-                    if(col<14 && streets.wall(x+col*.5f+.25f,cy)) continue
-                    if(col>start) pieces.add(box(x+(start+col)*.25f,cy,(col-start)*.25f,.25f))
+                for(col in 0..28) {
+                    if(col<28 && streets.wall(x+col*.25f+.125f,cy)) continue
+                    if(col>start) pieces.add(box(x+(start+col)*.125f,cy,(col-start)*.125f,.125f))
                     start=col+1
                 }
             }

@@ -23,19 +23,17 @@ internal class CityBackdrop {
             for (x in 0 until 280) {
                 val ray = forward + right*((x-140)/182f)
                 var z = .04f
-                while (z < 74 && !streets.wall(eye.x+ray.x*z,eye.y+ray.y*z)) z += .18f
+                while (z < 74 && streets.masonry.mask(eye.x+ray.x*z,eye.y+ray.y*z)==0) z += .18f
                 if (z > .18f) {
                     z -= .18f
-                    while (z < 74 && !streets.wall(eye.x+ray.x*z,eye.y+ray.y*z)) z += .045f
+                    while (z < 74 && streets.masonry.mask(eye.x+ray.x*z,eye.y+ray.y*z)==0) z += .045f
                 }
                 val hit = eye + ray*z
                 val vertical = abs(hit.x*2-round(hit.x*2)) < abs(hit.y*2-round(hit.y*2))
-                val side=(if(vertical) hit.x else hit.y)%12
-                val broken=side in 5.1f..11.9f && hit.x in 5f..48f && hit.y in 5f..48f
-                val jagged=if(broken) ((hit.x*2).toInt()*13+(hit.y*2).toInt()*7)%4 else 0
+                val mask=streets.masonry.mask(hit.x,hit.y)
                 val u = if (vertical) hit.y else hit.x
                 val id = (hit.x/12).toInt()*7 + (hit.y/12).toInt()
-                val roof = if (hit.x<1 || hit.y<1 || hit.x>=51 || hit.y>=51) 2 else 5+id%4-jagged
+                val roof = if (hit.x<1 || hit.y<1 || hit.x>=51 || hit.y>=51) 2 else 5+id%4
                 var wall = when (id%3) { 0 -> 0xa37d5e; 1 -> 0xa0a699; else -> 0xbe9e79 }
                 if (vertical) wall = mixVoxel(wall,ink,.27f)
                 val fog = min(.7f,z*.012f)
@@ -52,10 +50,8 @@ internal class CityBackdrop {
                         h >= 0 -> {
                             val b = h%2.1f
                             when {
-                                broken -> {
-                                    val brick=((u*4+(h*5).toInt()%2*.5f).toInt()*17+(h*5).toInt()*7)%11
-                                    mixVoxel(if(brick<3) 0x392b27 else if(brick<7) 0x795044 else 0xa47759,haze,fog)
-                                }
+                                h<8 && mask and (1 shl (h*4).toInt())==0 ->
+                                    opening(streets.masonry,eye,ray,z,height,(66-y)/182f)
                                 h > roof-.26f || h<.18f || b<.09f -> shade
                                 a>.36f && a<1.32f && b>.54f && b<1.76f -> when {
                                     b<.6f -> 0xd3d3d3
@@ -86,6 +82,28 @@ internal class CityBackdrop {
         }
         batch.color = Color.WHITE
         batch.draw(texture,0f,0f,1200f,720f)
+    }
+
+    // Only the pixels inside a breach need a second ray.
+    private fun opening(w:Masonry,eye:CityPoint,ray:CityPoint,start:Float,height:Float,slope:Float):Int {
+        var t=start+.045f
+        while(t<74f) {
+            val x=eye.x+ray.x*t
+            val y=eye.y+ray.y*t
+            val h=height+slope*t
+            val depth=t-start
+            if(h<=0) return mixVoxel(ground(x,y),ink,.72f)
+            if(w.at(x,y,h)) {
+                val row=(h*8).toInt()
+                val u=(x+y)*3.6f+row%2*.5f
+                val brick=((u.toInt()*31+row*13)%17)/17f
+                val color=if(u%1<.055f || (h*8)%1<.08f) 0x43332a
+                    else mixVoxel(0x88503a,0xe2bc8a,brick)
+                return mixVoxel(color,0x100e11,min(.94f,.18f+depth*.46f))
+            }
+            t+=if(depth<.85f) .045f else .14f
+        }
+        return haze
     }
 
     // Continue the viewing ray below street level until it meets the excavated surface.

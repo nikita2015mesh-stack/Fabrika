@@ -35,7 +35,7 @@ class CityScreen {
     private var trigger = 0f
     private var ground=0
     private var seenImpact=0
-    private var dust=0f
+    private val rubble=Rubble()
     private var launcher = 0f
     private var padId = -1
     private var lookId = -1
@@ -65,7 +65,7 @@ class CityScreen {
         trigger = 0f
         ground=0
         seenImpact=0
-        dust=0f
+        rubble.clear()
         launcher = 0f
         padId = -1
         lookId = -1
@@ -89,12 +89,14 @@ class CityScreen {
     }
 
     fun dropTexture() {
+        rubble.dispose()
         voxels.dispose()
         background?.dispose()
         background = null
     }
 
     fun dispose() {
+        rubble.dispose()
         closeSession()
         background?.dispose()
         background = null
@@ -145,7 +147,7 @@ class CityScreen {
             return
         }
         m.effects(dt)
-        dust=max(0f,dust-dt)
+        rubble.step(dt)
         if (g.fingers.isEmpty()) waitForRelease = false
         controls(g,m,dt)
         if (m.bot) m.simulate(dt) else link?.tick(dt)
@@ -269,26 +271,14 @@ class CityScreen {
         scene.draw(batch,m.streets,eye,f,right,height)
         if(seenImpact!=m.streets.revision) {
             seenImpact=m.streets.revision
-            dust=.6f
+            rubble.emit(m.streets.masonry.chips,m.streets.impact)
         }
-        if(dust>0) {
-            val offset=m.streets.impact-eye
-            val z=offset.dot(f)
-            if(z>1f) {
-                val t=1f-dust/.6f
-                val scale=720f/z
-                for(i in 0..47) {
-                    val dx=cos(i*13f)*(1+i%6)*t*.65f
-                    val rise=(1+i%5)*t*(1-t)*2.5f
-                    val w=(scale*(.08f+i%4*.055f)*(1-t)).toInt()+1
-                    box(600+((offset.dot(right)+dx)*scale).toInt(),257+((height-rise)*scale).toInt(),
-                        w,w,if(t<.18f) gold else if(i%3==0) Color.DARK_GRAY else Color.TAN)
-                }
-            }
-        }
+        rubble.draw(g,eye,f,right,height,m.streets)
         val delta = other.p-eye
         val depth = delta.dot(f)
         var aimY = 331
+        val surface=m.streets.trace(self.p,heading(self.aim),74f)-eye
+        if(surface.dot(f)>1f) aimY=(257+708*(height-1.25f)/surface.dot(f)).toInt().coerceIn(100,580)
         if (depth>1 && m.streets.clear(other.p,self.p) && m.streets.clear(eye,other.p)) {
             val x = 600+(780*delta.dot(right)/depth).toInt()
             val y = 257+(708*(height-.48f)/depth).toInt()

@@ -23,13 +23,8 @@ fun wrapAngle(angle: Float): Float {
 }
 
 class Streets {
-    // Each building occupies a 14 x 14 block of half-metre columns.
-    private val solid = BooleanArray(104*104) {
-        val x=it%104
-        val y=it/104
-        x%24>=10 && y%24>=10
-    }
-    private val depths = ByteArray(solid.size)
+    val masonry=Masonry()
+    private val depths = ByteArray(104*104)
     val revisions = IntArray(16)
     private val history = mutableListOf<Int>()
     val revision get() = history.size
@@ -37,29 +32,34 @@ class Streets {
     var impact = CityPoint(0f,0f)
         private set
 
-    fun wall(x:Float,y:Float) = x<1 || y<1 || x>=51 || y>=51 ||
-        solid[(y*2).toInt()*104+(x*2).toInt()]
+    fun wall(x:Float,y:Float) = masonry.blocks(x,y)
     fun wall(p:CityPoint) = wall(p.x,p.y)
     fun depth(x:Float,y:Float):Float {
         if(x<1 || y<1 || x>=51 || y>=51) return 0f
         return depths[(y*2).toInt()*104+(x*2).toInt()]*.1f
     }
     fun free(p:CityPoint):Boolean {
-        for(y in ((p.y-.69f)*2).toInt()..((p.y+.69f)*2).toInt())
-            for(x in ((p.x-.69f)*2).toInt()..((p.x+.69f)*2).toInt())
-                if(x !in 2..101 || y !in 2..101 || solid[y*104+x]) return false
+        for(y in ((p.y-.69f)*4).toInt()..((p.y+.69f)*4).toInt())
+            for(x in ((p.x-.69f)*4).toInt()..((p.x+.69f)*4).toInt())
+                if(wall(x*.25f+.125f,y*.25f+.125f)) return false
         return true
     }
 
     fun trace(from:CityPoint,dir:CityPoint,range:Float):CityPoint {
         var t=0f
-        while(t<range && !wall(from.x+dir.x*t,from.y+dir.y*t)) t+=.08f
+        while(t<range) {
+            val x=from.x+dir.x*t
+            val y=from.y+dir.y*t
+            if(masonry.mask(x,y)!=0 && (wall(x,y) ||
+                wall(x-dir.y*.75f,y+dir.x*.75f) || wall(x+dir.y*.75f,y-dir.x*.75f))) break
+            t+=.06f
+        }
         return from+dir*min(t,range)
     }
 
     fun blast(p:CityPoint,ammo:Int) {
         if(ammo==6 || p.x<1 || p.y<1 || p.x>=51 || p.y>=51) return
-        replay((p.x*16).roundToInt() or ((p.y*16).roundToInt() shl 10) or (ammo shl 20))
+        replay((p.x*16).toInt() or ((p.y*16).toInt() shl 10) or (ammo shl 20))
     }
 
     // Quantise before applying so the peer carves exactly the same columns.
@@ -67,6 +67,14 @@ class Streets {
         val ammo=code ushr 20
         val px=(code and 1023)/16f
         val py=((code ushr 10) and 1023)/16f
+        if(px<1 || py<1 || px>=51 || py>=51 || ammo==6) return
+        if(masonry.mask(px,py)!=0) {
+            if(masonry.punch(px,py,ammo,revisions)) {
+                impact=CityPoint(px,py)
+                history.add(code)
+            }
+            return
+        }
         val radius=when(ammo) {
             2 -> 2.8f
             3,4,5 -> 2.3f
@@ -74,7 +82,6 @@ class Streets {
             else -> 1.35f
         }
         var changed=false
-        val dirty=BooleanArray(16)
         for(y in max(2,((py-radius)*2).toInt())..min(101,((py+radius)*2).toInt()))
             for(x in max(2,((px-radius)*2).toInt())..min(101,((px+radius)*2).toInt())) {
                 val dx=x*.5f+.25f-px
@@ -82,11 +89,6 @@ class Streets {
                 val falloff=1f-(dx*dx+dy*dy)/(radius*radius)
                 if(falloff<=0) continue
                 val i=y*104+x
-                if(solid[i]) {
-                    solid[i]=false
-                    dirty[y/24*4+x/24]=true
-                    changed=true
-                }
                 val next=min(14,depths[i]+max(1,(radius*4*falloff).roundToInt()))
                 if(next>depths[i]) {
                     depths[i]=next.toByte()
@@ -94,7 +96,6 @@ class Streets {
                 }
             }
         if(changed) {
-            for(i in dirty.indices) if(dirty[i]) revisions[i]++
             impact=CityPoint(px,py)
             history.add(code)
         }
@@ -105,7 +106,7 @@ class Streets {
         val steps = (delta.length()*12).toInt()+1
         for (i in 1 until steps) {
             val t = i.toFloat()/steps
-            if (wall(a.x+delta.x*t,a.y+delta.y*t)) return false
+            if (masonry.at(a.x+delta.x*t,a.y+delta.y*t,1.25f)) return false
         }
         return true
     }
@@ -318,7 +319,7 @@ class CityMatch(a: Plan, b: Plan, val bot: Boolean = true, val local: Int = 0) {
                 d.missileTime -= dt
                 d.course = turn(d.course,input.aim,2*dt)
                 val next = d.missile+heading(d.course)*(dt*13)
-                if (streets.wall(next) || !streets.clear(d.missile,next)) {
+                if (streets.masonry.at(next.x,next.y,1.25f) || !streets.clear(d.missile,next)) {
                     streets.blast(streets.trace(d.missile,heading(d.course),dt*13),3)
                     d.missileTime = 0f
                 }

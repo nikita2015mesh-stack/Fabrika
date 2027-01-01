@@ -173,6 +173,11 @@ class FactoryGame(private val preferencesName:String="factory-kotlin-v1") : ktx.
         batch.draw(white,a.x,720-a.y-width/2f,0f,width/2f,(b-a).length(),width.toFloat(),
             1f,1f,-com.badlogic.gdx.math.MathUtils.atan2Deg(b.y-a.y,b.x-a.x),0,0,1,1,false,false)
     }
+    fun shard(x:Float,y:Float,w:Float,h:Float,angle:Float,color:Color) {
+        batch.color=color
+        batch.draw(white,x-w/2,720-y-h/2,w/2,h/2,w,h,1f,1f,angle,0,0,white.width,white.height,false,false)
+    }
+
     fun box(x:Int,y:Int,w:Int,h:Int,c:Color) {
         batch.color = c
         batch.draw(white,x.toFloat(),720f-y-h,w.toFloat(),h.toFloat())

@@ -13,15 +13,18 @@ class CityMatchTest {
         m.other.p=CityPoint(14f,8.5f)
         m.commands[0]=CityCommand(fire=true,ammo=2)
         assertFalse(m.streets.clear(m.self.p,m.other.p))
-        repeat(3) {
+        var shots=0
+        while(!m.streets.clear(m.self.p,m.other.p) && shots<12) {
+            shots++
             m.self.reload=0f
             m.simulate(.05f)
         }
+        assertTrue(shots>2)
         assertTrue(m.streets.clear(m.self.p,m.other.p))
         assertTrue(m.streets.free(CityPoint(8f,8.5f)))
         assertEquals(1,m.streets.revisions.count { it>0 })
         assertEquals(m.other.maxLife,m.other.life)
-        assertTrue(Streets().wall(8f,8.5f))
+        assertTrue(Streets().wall(5f,8.5f))
         val road=CityMatch(Plan.sample(0),Plan.sample(1),false)
         road.commands[0]=CityCommand(ammo=2,fire=true,ground=1)
         road.simulate(.05f)
@@ -30,6 +33,23 @@ class CityMatchTest {
         assertEquals(road.other.maxLife,road.other.life)
         road.streets.blast(CityPoint(30f,26f),6)
         assertEquals(1,road.streets.revision)
+    }
+
+    @Test fun localDamage() {
+        val s=Streets()
+        val p=CityPoint(5f,8.5f)
+        s.blast(p,2)
+        assertFalse(s.masonry.at(5f,8.5f,1.25f))
+        assertTrue(s.wall(p))
+        assertTrue(s.masonry.at(5f,8.5f,2.25f))
+        assertTrue(s.masonry.at(5f,8.5f,.125f))
+        assertEquals(0f,s.depth(5f,8.5f),0f)
+        val count=s.masonry.chips.size
+        assertTrue(count in 1..60)
+        s.blast(p,2)
+        assertTrue(s.masonry.chips.size>count)
+        assertTrue(s.masonry.at(5f,8.5f,4f))
+        assertTrue(s.masonry.at(11.9f,8.5f,1.25f))
     }
 
     @Test fun streetsAndCover() {
@@ -127,7 +147,7 @@ class CityMatchTest {
                 assertTrue(host.connected && client.connected)
                 assertEquals(2,client.match.streets.revision)
                 assertEquals(host.match.streets.depth(8f,8f),client.match.streets.depth(8f,8f),0f)
-                assertFalse(client.match.streets.wall(5f,8f))
+                assertFalse(client.match.streets.masonry.at(5f,8f,1.25f))
                 assertTrue(client.match.self.salvo > 0f)
                 assertTrue(client.match.self.x<38f)
                 assertTrue(client.match.other.x>14f)

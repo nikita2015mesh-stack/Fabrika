@@ -20,7 +20,7 @@ class CityNetwork(
 ) : Closeable {
     companion object {
         const val PORT = 39761
-        const val MAGIC = 0x46414243 // Terrain event acknowledgements and ground targeting.
+        const val MAGIC = 0x46414244 // Terrain event acknowledgements and ground targeting.
 
         fun addresses(): String = runCatching {
             NetworkInterface.getNetworkInterfaces().toList().filter { it.isUp }

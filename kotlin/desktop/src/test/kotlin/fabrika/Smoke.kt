@@ -45,11 +45,12 @@ private fun checkVehicles() {
         breach.commands[0]=CityCommand(gas=1f)
         repeat(90) { breach.simulate(1f/60) }
         check(breach.self.x < 4.1f)
-        for(x in listOf(5f,7.5f,10f)) breach.streets.blast(CityPoint(x,8.5f),2)
+        breach.streets.blast(CityPoint(5.25f,8.5f),2)
+        repeat(30) { breach.simulate(1f/60) }
+        check(breach.self.x<4.1f)
+        for(x in listOf(5.25f,11.75f)) repeat(5) { breach.streets.blast(CityPoint(x,8.5f),2) }
         repeat(360) { breach.simulate(1f/60) }
-        val midway=breach.self.x
-        repeat(180) { breach.simulate(1f/60) }
-        check(breach.self.x>13.1f && breach.self.x>midway) { "Breach blocked: $midway -> ${breach.self.x}" }
+        check(breach.self.x in 13.1f..16.1f) { "Breach blocked: ${breach.self.x}" }
     }
     VehiclePhysics(false).use { physics ->
         val pair=Array(2) { CityDriver(plan,it).apply { p=CityPoint(if(it==0) -3.7f else 3.7f,0f) } }
@@ -288,8 +289,15 @@ fun main() {
             tap(1100,400,"city")
             frame("wall")
             tap(1040,550,"city")
-            repeat(15) { game.renderFrame(.05f) }
+            frame("flash")
+            repeat(4) { game.renderFrame(.05f) }
+            frame("chips")
+            repeat(14) { game.renderFrame(.05f) }
             frame("breach")
+            repeat(27) { game.renderFrame(.05f) }
+            tap(1040,550,"city")
+            repeat(18) { game.renderFrame(.05f) }
+            frame("breach-two")
             tap(65,32,"arena")
             tap(130,665,"garage")
             tap(980,560,"voxels")
