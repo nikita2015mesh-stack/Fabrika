@@ -87,6 +87,7 @@ private fun Studio.handleDown(p:Part,start:Vec):Boolean {
 internal fun Studio.down(p:Vector2,button:Int) {
     when(screen) {
         "hull" -> return hullDown(p)
+        "turret" -> return turret.down(this,p)
         "sketch" -> return sketchDown(p)
         "bench" -> return benchDown(p)
         "production","design","release","test" -> Unit
@@ -186,7 +187,10 @@ internal fun Studio.design() {
             tool(6,"СЕТКА",snap) { snap=!snap }
         }
     }
-    families.forEachIndexed { i,s -> g.btn(20+i*193,598,193,54,s) { category=i; list("add") } }
+    families.forEachIndexed { i,s -> g.btn(20+i*193,598,193,54,s) {
+        category=i
+        if (i==3) beginSketch(Kind.Башня) else list("add")
+    } }
     if(draft==null) {
         g.btn(20,656,270,58,"< ЦЕХ") { screen="garage" }
         g.btn(290,656,345,58,"СМЕТА "+Balance.total(doc.parts)) { screen="estimate" }

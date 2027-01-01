@@ -48,6 +48,7 @@ internal class Studio(val g: FactoryGame) {
     var held = -1
     var kit = emptyList<Piece>()
     var hull = Hull()
+    var turret = TurretEditor()
     var step = 0
     var lesson = -1f
     var previewSource:Pair<Hull,Int>?=null
@@ -178,6 +179,7 @@ internal class Studio(val g: FactoryGame) {
             "production","release","test" -> production(dt)
             "bench" -> bench()
             "hull" -> hullScreen(dt)
+            "turret" -> turret.draw(this@Studio)
             "sketch" -> sketch()
             "templates" -> templates()
             "estimate" -> {

@@ -74,6 +74,11 @@ internal fun Studio.hullScreen(dt:Float) {
 }
 
 internal fun Studio.beginSketch(k:Kind,edit:Boolean=false,row:Int=0) {
+    if (k==Kind.Башня) {
+        turret=TurretEditor(if(edit) pick else null)
+        screen="turret"
+        return
+    }
     kind=k; redraw=edit; side=row; stencil=-1
     stroke.clear()
     screen="sketch"
