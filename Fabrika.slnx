@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/Android/">
+    <Project Path="Android/Fabrika.csproj" />
+  </Folder>
+  <Folder Name="/Desktop/">
+    <Project Path="Desktop/Preview.csproj" />
+  </Folder>
+</Solution>

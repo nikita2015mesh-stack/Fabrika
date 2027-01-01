@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-android</TargetFramework>
+    <UseDefaultPublishRuntimeIdentifier>false</UseDefaultPublishRuntimeIdentifier>
+    <SupportedOSPlatformVersion>23</SupportedOSPlatformVersion>
+    <ApplicationId>com.fabrika.mobile</ApplicationId>
+    <ApplicationVersion>17000</ApplicationVersion><ApplicationDisplayVersion>0.17.0</ApplicationDisplayVersion><ApplicationTitle>Фабрика</ApplicationTitle>
+    <OutputType>Exe</OutputType>
+    <Optimize>true</Optimize>
+    <AndroidPackageFormats>apk</AndroidPackageFormats>
+    <JavaSdkDirectory Condition="Exists('$(MSBuildProjectDirectory)\..\.tools\jdk21\bin\javac.exe')">$(MSBuildProjectDirectory)\..\.tools\jdk21</JavaSdkDirectory>
+    <AndroidSdkDirectory Condition="Exists('$(LOCALAPPDATA)\Android\Sdk\platforms\android-36\android.jar')">$(LOCALAPPDATA)\Android\Sdk</AndroidSdkDirectory>
+    <EmbedAssembliesIntoApk>true</EmbedAssembliesIntoApk>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="MonoGame.Framework.Android" Version="3.8.4.1" />
+    <Compile Include="../Shared/*.cs" />
+    <AndroidAsset Include="../assets/atlas.png;../assets/font.png" Link="%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>
+
