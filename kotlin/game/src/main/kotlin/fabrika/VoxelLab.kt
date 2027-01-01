@@ -19,7 +19,7 @@ class VoxelLab {
     private var active=0
     private var aim=.8f
     private var removed=0
-    private val mvp=Matrix4()
+
     private val matrix=Matrix4()
 
     fun draw(g:FactoryGame,dt:Float) {
@@ -49,8 +49,9 @@ class VoxelLab {
             val d=tanks[i]
             matrix.setToTranslation(d.x,d.y,0f).rotateRad(Vector3.Z,d.hull)
             renderer.update(tanks[i].wreck.hull,matrix,dt)
-            renderer.model(tanks[i].wreck.hull,mvp.set(camera.combined).mul(matrix))
+            renderer.model(tanks[i].wreck.hull,matrix)
         }
+        renderer.drawModels(camera.combined)
         for(d in tanks) renderer.fragments(d.wreck.hull,camera.combined)
         renderer.end(g)
         val d=tanks[active]

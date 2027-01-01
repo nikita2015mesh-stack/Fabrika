@@ -16,7 +16,6 @@ class CityScreen {
     private val mint = Color.valueOf("6ce4b8")
     private val red = Color.valueOf("fa8072")
     private val green = Color.valueOf("419a4e")
-    private val shadow = Color.valueOf("13171a99")
     private val padColor = Color.valueOf("17272fcc")
     private val ammoNames = listOf("БРОНЕБОЙНЫЙ","ПОДКАЛИБЕРНЫЙ","ОФ","ПТУР","НУРС","РАКЕТА","ПУЛЕМЕТ","КУМУЛЯТИВНЫЙ")
     private var background: CityBackdrop? = null
@@ -230,7 +229,6 @@ class CityScreen {
 
     private fun drawDriver(g: FactoryGame, d: CityDriver, enemy: Boolean, x: Int, y: Int, size: Int) = with(g) {
         val angle = d.hull-look-CITY_PI/2
-        box(x-size/4,y+size/12,size/2,size/14,shadow)
         voxels.cityTank(g,d,enemy,x,y,size,angle,if(enemy) .17f else .43f)
         if (d.wreck.effect>0 && d.wreck.count>0) {
             val hit = d.wreck.impacts[d.wreck.count-1]

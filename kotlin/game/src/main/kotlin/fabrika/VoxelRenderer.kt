@@ -53,7 +53,8 @@ internal class VoxelRenderer {
         """,version+"""
             in vec3 tint;
             out vec4 pixel;
-            void main() { pixel=vec4(tint,1.0); }
+            uniform float u_shadow;
+            void main() { pixel = u_shadow > 0.0 ? vec4(0.0,0.0,0.0,u_shadow) : vec4(tint,1.0); }
         """).also { check(it.isCompiled) { it.log } }
     }
 
@@ -92,44 +93,92 @@ internal class VoxelRenderer {
         g.batch.begin()
     }
 
-    fun model(hull:VoxelHull,mvp:Matrix4) {
-        val active=checkNotNull(shader)
-        active.setUniformMatrix("u_mvp",mvp)
-        for(part in hull.modules) meshes.geometry(part)?.render(active,GL20.GL_TRIANGLES)
+    // Keep the same mesh revision for both passes even if a worker finishes mid-frame.
+    private class Part {
+        lateinit var mesh:Mesh
+        val transform=Matrix4()
+        var red=false
+    }
+    private val parts=mutableListOf<Part>()
+    private var count=0
+    private val ground=Matrix4().apply {
+        `val`[Matrix4.M02]=.62f
+        `val`[Matrix4.M12]=-.38f
+        `val`[Matrix4.M22]=0f
+    }
+    private val shadowView=Matrix4()
+
+    private fun queue(grid:VoxelGrid,transform:Matrix4,red:Boolean=false) {
+        val mesh=meshes.geometry(grid) ?: return
+        if(count==parts.size) parts.add(Part())
+        val part=parts[count++]
+        part.mesh=mesh
+        part.transform.set(transform)
+        part.red=red
     }
 
+    fun model(hull:VoxelHull,world:Matrix4) {
+        for(grid in hull.modules) queue(grid,world)
+    }
+
+    fun drawModels(view:Matrix4) {
+        val active=checkNotNull(shader)
+        val gl=Gdx.gl
+        shadowView.set(view).mul(ground)
+        // Equal depth + strict LESS blends each covered pixel only once, including overlaps.
+        gl.glDepthFunc(GL20.GL_LESS)
+        gl.glDepthRangef(0f,0f)
+        gl.glEnable(GL20.GL_BLEND)
+        gl.glBlendFunc(GL20.GL_SRC_ALPHA,GL20.GL_ONE_MINUS_SRC_ALPHA)
+        active.setUniformf("u_shadow",.40f)
+        for(i in 0 until count) {
+            val part=parts[i]
+            active.setUniformMatrix("u_mvp",partMatrix.set(shadowView).mul(part.transform))
+            part.mesh.render(active,GL20.GL_TRIANGLES)
+        }
+        gl.glDisable(GL20.GL_BLEND)
+        gl.glDepthRangef(0f,1f)
+        gl.glClear(GL20.GL_DEPTH_BUFFER_BIT)
+        active.setUniformf("u_shadow",0f)
+        for(i in 0 until count) {
+            val part=parts[i]
+            if(part.red) active.setUniformf("u_tint",1.75f,.5f,.64f)
+            else active.setUniformf("u_tint",1f,1f,1f)
+            active.setUniformMatrix("u_mvp",partMatrix.set(view).mul(part.transform))
+            part.mesh.render(active,GL20.GL_TRIANGLES)
+        }
+        count=0
+    }
     fun world(d:CityDriver) = Matrix4().setToTranslation(d.x,d.y,0f).rotateRad(Vector3.Z,d.hull)
 
     fun cityTank(g:FactoryGame,d:CityDriver,enemy:Boolean,x:Int,y:Int,size:Int,yaw:Float,pitch:Float) {
         begin(g)
-        val active=checkNotNull(shader)
         // Plan coordinates use three drawing units per 12.5 cm cell.
         val unit=CELL_METRES/3f
         val scale=size*1.48f/(256*unit)
         projection.setToOrtho2D(0f,0f,1200f,720f,-5000f,5000f)
         pose.set(projection).translate(x.toFloat(),720f-y,0f).scale(scale,scale,-scale)
-            .rotateRad(Vector3.X,-CITY_PI/2-pitch).rotateRad(Vector3.Z,yaw)
+            .rotateRad(Vector3.X,-CITY_PI/2-pitch)
             .translate(0f,0f,-22f*unit)
         for((i,grid) in d.wreck.hull.modules.withIndex()) {
-            val mesh=meshes.geometry(grid) ?: continue
             val part=d.plan.parts[i]
             val pivot=d.wreck.pivot(part)
-            partMatrix.set(pose)
+            partMatrix.setToRotationRad(Vector3.Z,yaw)
             if(pivot!=null) {
                 val angle=d.wreck.rotation(pivot,d.aim-d.hull,d.aux-d.hull)
                 partMatrix.translate(pivot.x*unit,pivot.y*unit,0f).rotateRad(Vector3.Z,angle)
                     .translate(-pivot.x*unit,-pivot.y*unit,0f)
             }
-            if(enemy && part.paint.color==0) active.setUniformf("u_tint",1.75f,.5f,.64f)
-            else active.setUniformf("u_tint",1f,1f,1f)
-            active.setUniformMatrix("u_mvp",partMatrix)
-            mesh.render(active,GL20.GL_TRIANGLES)
+            queue(grid,partMatrix,enemy && part.paint.color==0)
         }
-        fragments(d.wreck.hull,pose.mul(world(d).inv()))
+        drawModels(pose)
+        fragments(d.wreck.hull,pose.rotateRad(Vector3.Z,yaw).mul(world(d).inv()))
         end(g)
     }
 
     fun dispose() {
+        parts.clear()
+        count=0
         meshes.reset()
         debris.values.forEach { it.dispose() }
         debris.clear()

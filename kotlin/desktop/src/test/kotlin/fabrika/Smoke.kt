@@ -169,6 +169,14 @@ fun main() {
                 Gdx.gl.glFinish()
                 check(Gdx.gl.glGetError()==GL20.GL_NO_ERROR) { "GL error: $name" }
                 val pix=Pixmap.createFromFrameBuffer(0,0,1200,720)
+                if(name=="voxels") {
+                    // Image coordinates from the top. Sample the barrel and overlapping hull faces.
+                    fun blue(x:Int,y:Int)=pix.getPixel(x,719-y) ushr 8 and 255
+                    val expected=blue(600,490)*.6f
+                    for(x in listOf(520,590)) {
+                        check(kotlin.math.abs(blue(x,425)-expected)<=1.5f) { "Shadow coverage at $x" }
+                    }
+                }
                 PixmapIO.writePNG(Gdx.files.local("build/smoke/$name.png"),pix,-1,true)
                 pix.dispose()
                 println("Frame $name: ${game.screen}")

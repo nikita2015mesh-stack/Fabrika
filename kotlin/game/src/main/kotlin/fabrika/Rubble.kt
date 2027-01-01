@@ -15,6 +15,7 @@ internal class Rubble {
     private val pieces=ArrayDeque<Piece>()
     private class Burst(val origin:CityPoint,val base:Float,var age:Float=0f)
     private val bursts=ArrayDeque<Burst>()
+    private val blast=Blast()
     private var plume:Texture?=null
     private val spark=Color.valueOf("ffde83")
     private val ember=Color.valueOf("ff751c")
@@ -80,18 +81,35 @@ internal class Rubble {
                 val w=size*scale
                 g.batch.draw(tex,x+dx*scale-w/2,720-y+rise*scale-w/2,w/2,w/2,w,w,1f,1f,angle,0,0,48,48,false,false)
             }
-            for(i in 0..25) {
+            if(t<1.25f) {
+                blast.project(t,b.base,d,delta.dot(right),f,right)
+                for(p in blast.puffs) {
+                    if(p.depth<1f) continue
+                    if(p.dust) {
+                        g.batch.setColor(.7f,.55f,.42f,.5f*(1-t/1.25f))
+                    } else {
+                        val heat=1-t/(.38f+.045f*(p.index%5))
+                        if(heat<=0) continue
+                        g.batch.setColor(.52f+.48f*heat,.12f+.69f*heat*heat,.045f+.27f*heat*heat,heat)
+                    }
+                    val w=p.size*720/p.depth
+                    val h=if(p.dust) w*.55f else w
+                    val px=600+780*p.side/p.depth
+                    val py=720-257-720*(height-p.z)/p.depth
+                    g.batch.draw(tex,px-w/2,py-h/2,w/2,h/2,w,h,1f,1f,
+                        if(p.dust) 0f else p.index*73f+t*65,0,0,48,48,false,false)
+                }
+            }
+            for(i in 10..25) {
                 val a=t-i*.025f
                 if(a<0) break
-                val dust=i<10
-                val life=a/(if(dust) 1.25f else 2.9f)
+                val life=a/2.9f
                 if(life>=1) continue
                 val spread=1-exp(-a*4)
-                val dx=sin(i*4.8f)*spread*(if(dust) 1.34f else .62f)+a*.28f
-                val rise=if(dust) a*.32f else a*(.78f+i%5*.18f)
+                val dx=sin(i*4.8f)*spread*.62f+a*.28f
+                val rise=a*(.78f+i%5*.18f)
                 val c=.19f+.32f*life+i%4*.045f
-                if(dust) g.batch.setColor(.7f,.55f,.42f,.48f*(1-life))
-                else g.batch.setColor(c,c*.95f,c*.91f,.6f*(1-life)*(1-life))
+                g.batch.setColor(c,c*.95f,c*.91f,.6f*(1-life)*(1-life))
                 puff(dx,rise,.48f+spread*.63f+life*1.35f,i*73f+a*(if(i%2==0) 37 else -31))
             }
             if(t<.36f) {
