@@ -22,6 +22,7 @@ public partial class FactoryGame
     }
     void Garage(){
         buttons.Clear();
+        if(screen==18){HullScreen();return;}
         if(screen==15){DrawCity();return;}
         if(screen==16){Lobby();return;}
         if(screen==17){Sketch();return;}
@@ -31,7 +32,7 @@ public partial class FactoryGame
             Text("ТАНКОВЫЙ ЦЕХ  /  ВЫПУЩЕНО "+world.Tanks,560,125,Gold,23);
             model.Show(this,samples[0],new(280,128,560,300),yaw,elevation,1.48f);
             Btn(40,545,1040,"АРЕНА / БОТ ИЛИ ДВА ИГРОКА",()=>screen=12);
-            Btn(40,430,330,"С НУЛЯ",()=>{Shop.Add(new(){Name="ПРОЕКТ "+(Shop.Plans.Count+1)});OpenPlan(Shop.Index);},true,95);
+            Btn(40,430,330,"С НУЛЯ",BeginHull,true,95);
             Btn(390,430,330,"ПО ОБРАЗЦУ",()=>ListScreen(2),false,95);
             Btn(740,430,340,"МОИ ЧЕРТЕЖИ",()=>ListScreen(1),false,95);
             Btn(40,620,330,"< ФАБРИКА",()=>garage=false);

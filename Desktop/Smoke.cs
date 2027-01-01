@@ -16,7 +16,7 @@ public partial class FactoryGame
     }
     MouseState SmokeMouse(){
         var v=Vector2.Transform(frame switch{
-            1 or 2=>new Vector2(550,318),3=>new Vector2(1060,262),
+            1 or 2=>new Vector2(950,80),3=>new Vector2(1060,262),
             5=>new Vector2(910,700),7=>new Vector2(940,700),
             9=>new Vector2(940,330),_=>Vector2.Zero},Layout());
         return new((int)v.X,(int)v.Y,frame>=6?120:0,frame%2==1?ButtonState.Pressed:ButtonState.Released,0,0,0,0);
@@ -28,7 +28,7 @@ public partial class FactoryGame
             Console.WriteLine($"50 frames {benchClock.ElapsedMilliseconds} ms");
             look=drivers[0].Aim=0;
         }
-        if(frame is 0 or 4 or 10 or 11 or 13 or 15 or 16 or 17 or 18 or 19 or 20 or 21){
+        if(frame is 0 or 4 or 10 or 11 or 13 or 15 or 16 or 17 or 18 or 19 or 20 or 21 or >=22){
             var v=GraphicsDevice.Viewport;
             var data=new Color[v.Width*v.Height];
             GraphicsDevice.GetBackBufferData(data);
@@ -37,6 +37,7 @@ public partial class FactoryGame
             using var stream=File.Create(Path.Combine(AppContext.BaseDirectory,"smoke"+frame+".png"));
             tex.SaveAsPng(stream,v.Width,v.Height);
         }
+        if(frame==0)SelectPart(Doc.Parts.Last().Id);
         if(frame++==10){
             if(screen!=14||Doc.Paid.Count!=0||Doc.Parts.Last().Bore!=77||zoom<=3.1f)
                 throw new Exception($"UI {screen} {Doc.Paid.Count} {Doc.Parts.Last().Bore} {zoom}");
@@ -128,6 +129,20 @@ public partial class FactoryGame
         }else if(frame==22){
             EnterCity(true);
             if(drivers[0].Wreck.Count!=0)throw new Exception("Reset");
+            BeginHull();
+        }else if(frame==23){
+            Press(new(930,690));
+        }else if(frame==24){
+            Press(new(535,307));Drag(new(515,292));EndDrag(new(515,292));
+            if(hull.Nose!=16||hull.H!=24)throw new Exception("Side drag");
+            Press(new(985,85));
+        }else if(frame==25){
+            Press(new(985,85));
+            if(lesson.IsRunning||hull.Nose!=16)throw new Exception("Lesson");
+        }else if(frame is >=26 and <=29){
+            Press(new(930,690));
+        }else if(frame==30){
+            if(screen!=3||Doc.Parts.Count!=6)throw new Exception("Hull editor");
             Console.WriteLine("UI OK");Exit();
         }
     }

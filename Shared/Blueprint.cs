@@ -23,6 +23,7 @@ public class Part
     public Paint Paint=new();
     public Kind K;
     public List<Vector2> Points=new(),Profile=new();
+    public int FrontInset,RearInset,TopInset;
     public List<int> Mounts=new();
     [JsonIgnore] public string Name=>Classic>=0?Factory.Parts[Classic]:K.ToString().ToUpperInvariant();
     [JsonIgnore] public bool Gun=>K is Kind.Ствол or Kind.Спарка;

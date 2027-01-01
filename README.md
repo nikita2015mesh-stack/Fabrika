@@ -1,5 +1,9 @@
 # Фабрика
 
+[Скачать последнюю альфу для Android](https://github.com/nikita2015mesh-stack/Fabrika/releases/download/alpha/Fabrika.apk)
+
+После каждого push в main GitHub Actions подписывает APK и публикует предварительную версию в Releases. Ссылка выше обновляется автоматически. Отдельные сборки остаются в архиве с тегами вида v0.17.1-alpha. Код Android равен коду последней стабильной версии плюс число коммитов по первой родительской линии с момента её выпуска. Для стабильного релиза выбирайте номер выше последней альфы.
+
 [Скачать Fabrika.apk](https://github.com/nikita2015mesh-stack/Fabrika/releases/latest/download/Fabrika.apk) · [Все версии](https://github.com/nikita2015mesh-stack/Fabrika/releases) · [Сборки Android](https://github.com/nikita2015mesh-stack/Fabrika/actions/workflows/android.yml)
 
 ## Локальная сборка Android

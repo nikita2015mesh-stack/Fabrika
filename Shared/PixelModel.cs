@@ -37,6 +37,22 @@ public partial class FactoryGame
                     col=radius<6?Color.LightSteelBlue:radius<25?paint:radius<36?Ink:
                         ((int)((x-l)/step)%2==0?new Color(47,59,68):new Color(75,90,98));
                 }else{
+                    if(p.K is Kind.Борт or Kind.Лоб or Kind.Корма){
+                        if(sideShape.Length>=3&&!Shape.Contains(sideShape,new(x,p.H*.5f-z)))continue;
+                        float t=z/p.H;
+                        if(p.K==Kind.Борт){
+                            float left=l,right=b;
+                            if(sideShape.Length==4){
+                                left=MathHelper.Lerp(l,sideShape[0].X,t);
+                                right=MathHelper.Lerp(b,sideShape[1].X,t);
+                            }
+                            float inset=MathHelper.Lerp(p.RearInset,p.FrontInset,(x-left)/Math.Max(1,right-left));
+                            dy-=Math.Sign(p.Y)*inset*t;
+                        }else{
+                            dx+=(p.RearInset-p.FrontInset)*t;
+                            dy*=1-2*p.TopInset*t/p.Width;
+                        }
+                    }
                     float taper=1-2*p.Slope*.01f*z/p.H;
                     dx*=taper;
                     if(p.K==Kind.Башня&&p.Points.Count==0){dx*=1-.14f*z/p.H;dy*=1-.18f*z/p.H;}

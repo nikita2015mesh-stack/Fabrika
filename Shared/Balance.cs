@@ -12,6 +12,22 @@ public static class Balance
     }
     public static float Speed(Plan d)=>300f*d.Parts.Where(p=>p.K==Kind.Мотор).Sum(p=>p.Cylinders)/(20+d.Parts.Sum(Mass));
     public static Price Total(IEnumerable<Part> parts)=>parts.Aggregate(new Price(),(sum,p)=>sum+Cost(p));
+    static int CompartmentHeight(Plan d,Part p)=>p.K==Kind.Днище
+        ?d.Parts.Where(q=>q.Parent==p.Id&&q.K==Kind.Борт&&q.Profile.Count>=3).Select(q=>q.Z+q.H-p.Z).DefaultIfEmpty(p.H).Min()
+        :p.H;
+    static bool Supported(Part p,Part b){
+        if(b==null||p.Z>b.Z+b.H+2||p.Z+p.H<b.Z-2)return false;
+        if(p.K==Kind.Крыша&&b.K==Kind.Борт&&b.Profile.Count==4){
+            var top=Shape.Top(p);
+            for(int i=0;i<2;i++){
+                float x=b.Profile[i].X,y=-Math.Sign(b.Y)*(i==0?b.RearInset:b.FrontInset);
+                if(Shape.Contains(top,b.Pos+Shape.Rotate(new(x+(i==0?1:-1),y),b.Angle)))return true;
+            }
+            return false;
+        }
+        return Shape.Overlap(Shape.Top(p),Shape.Top(b));
+
+    }
     public static string[] Stats(Plan d){
         var ps=d.Parts;float m=ps.Sum(Mass),speed=Speed(d);
         int A(Kind k)=>ps.Where(p=>p.K==k||p.K==Kind.Днище).Sum(p=>p.Armor*(100+p.Slope)/10);
@@ -20,7 +36,7 @@ public static class Balance
             $"ЛОБ {A(Kind.Лоб)} БОРТ {A(Kind.Борт)} ТЫЛ {A(Kind.Корма)}",
             $"ОГОНЬ {guns.Sum(p=>p.Bore*p.L/40)} ТЕМП {guns.Sum(p=>900/p.Bore)}",
             $"ОБЗОР {20+10*ps.Count(p=>p.K is Kind.Прибор or Kind.Башенка)} ЭНЕРГИЯ {ps.Count+guns.Sum(p=>p.Bore/10)}",
-            $"СВОБОДНО {ps.Where(p=>p.K is Kind.Днище or Kind.Башня or Kind.Рубка).Sum(Volume)-ps.Where(p=>p.Inside).Sum(Volume)-guns.Sum(p=>p.Width*p.H*p.Bore/10):F0}",
+            $"СВОБОДНО {ps.Where(p=>p.K is Kind.Днище or Kind.Башня or Kind.Рубка).Sum(p=>Volume(p)*CompartmentHeight(d,p)/p.H)-ps.Where(p=>p.Inside).Sum(Volume)-guns.Sum(p=>p.Width*p.H*p.Bore/10):F0}",
             Total(ps).ToString()];
     }
     public static IEnumerable<Issue> Check(Plan d){
@@ -37,13 +53,13 @@ public static class Balance
             if(p.K==Kind.Подвеска&&!ps.Any(h=>h.K==Kind.Днище&&Math.Abs(h.Y-p.Y)<=h.W/2+p.W/2+3&&Math.Abs(h.X-p.X)<(h.L+p.L)/2))
                 yield return new(p.Id,"ПОДВЕСКА ВНЕ КОРПУСА");
             if(p.Wheel&&b?.K!=Kind.Подвеска)yield return new(p.Id,"НУЖНА ПОДВЕСКА");
-            if(p.K is not (Kind.Днище or Kind.Подвеска) && (b==null||!Shape.Overlap(Shape.Top(p),Shape.Top(b))||p.Z>b.Z+b.H+2||p.Z+p.H<b.Z-2))
+            if(p.K is not (Kind.Днище or Kind.Подвеска) && !Supported(p,b))
                 yield return new(p.Id,"НЕТ ОПОРЫ");
             if(p.Gun && b!=null){
                 if(b.K is not (Kind.Маска or Kind.Башня or Kind.Днище or Kind.Рубка or Kind.Надстройка))yield return new(p.Id,"НЕ ПОДХОДИТ КРЕПЛЕНИЕ");
                 if(p.Width+3>b.Width||p.Bore/12>b.H)yield return new(p.Id,"РАСШИРЬ ОПОРУ ИЛИ УМЕНЬШИ КАЛИБР");
             }
-            if(p.Inside&&b!=null&&(p.Z+p.H>b.Z+b.H||Shape.Top(p).Any(v=>!Shape.Contains(Shape.Top(b),v))))yield return new(p.Id,"ВНЕ ОТСЕКА");
+            if(p.Inside&&b!=null&&(p.Z+p.H>b.Z+CompartmentHeight(d,b)||Shape.Top(p).Any(v=>!Shape.Contains(Shape.Top(b),v))))yield return new(p.Id,"ВНЕ ОТСЕКА");
             if(p.K==Kind.Лента&&p.Classic<0&&p.Mounts.Count(i=>d.Find(i)?.Wheel==true)<2)yield return new(p.Id,"НУЖНЫ ДВА КОЛЕСА");
             foreach(var q in ps.Where(q=>q.Id<p.Id&&p.Layer==q.Layer&&q.Z<p.Z+p.H&&p.Z<q.Z+q.H))
                 if(Shape.Overlap(Shape.Top(p),Shape.Top(q)))yield return new(p.Id,"ПЕРЕСЕЧЕНИЕ С "+q.Id);

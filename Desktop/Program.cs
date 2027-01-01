@@ -75,6 +75,7 @@ if(args.Contains("--test"))
     }
     WorkshopTests.Run();
     FactoryGame.CheckTemplates();
+    FactoryGame.CheckHull();
     Console.WriteLine("OK");
     return;
 }

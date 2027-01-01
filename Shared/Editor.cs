@@ -64,9 +64,13 @@ public partial class FactoryGame
             b??=d.Parts.FirstOrDefault(q=>q.K==Kind.Днище);
             bool gun=k is Kind.Ствол or Kind.Спарка;
             bool inside=k>=Kind.Мотор&&k<=Kind.Прибор;
+            if(inside&&b?.K==Kind.Крыша&&d.Find(b.Parent) is {K:Kind.Борт,Profile.Count:4} wall)
+                b=d.Find(wall.Parent);
             bool root=k is Kind.Днище or Kind.Подвеска;
             if(root)b=null;
             int x=b?.X??0,y=b?.Y??0,z=b?.Z??0;
+            if(inside&&b?.K==Kind.Днище&&d.Parts.Any(q=>q.Parent==b.Id&&q.K==Kind.Борт&&q.Profile.Count==4))
+                z+=b.H;
             if(gun)x+=(b?.L??0)/2+12;
             if(b!=null&&!inside)z+=gun?b.H/2:b.H;
             var p=d.Add(k,x,y,z,gun?44:12,gun?2:10,6,b?.Id??0,(b?.Layer??-1)+1);
@@ -109,6 +113,7 @@ public partial class FactoryGame
     void Press(Vector2 pos){
         orbit=false;foreach(var btn in buttons.AsEnumerable().Reverse())
             if(btn.rect.Contains(pos.ToPoint())){btn.click();Slide(pos.X);return;}
+        if(screen==18){HullPress(pos);return;}
         if(screen==17){
             if(!palette&&pos.Y>=130&&pos.Y<=594){if(!Polyline)stroke.Clear();sketchHint="";tracing=true;Trace(pos);if(Polyline)anchor=cursor;}return;
         }
@@ -134,6 +139,7 @@ public partial class FactoryGame
     }
     int Grid(float n)=>(int)MathF.Round(n/(snap?2:1))*(snap?2:1);
     void Drag(Vector2 pos){
+        if(screen==18&&hullCorner>=0){HullDrag(pos);return;}
         if(handle>=0){DragHandle(pos);return;}
         if(tracing){Trace(pos);return;}
         if(carrying){hand=pos;return;}
@@ -153,6 +159,7 @@ public partial class FactoryGame
     KeyboardState previous;
 #endif
     void EndDrag(Vector2 pos){
+        hullCorner=-1;
         if(tracing){FinishSketch(pos);return;}
         if(carrying){carrying=false;if(pos.X<780)Place(pos);}
         if(orbit&&screen==3&&Vector2.Distance(pos,start)<7&&model.Hit(start) is int id&&id>0)SelectPart(id);
@@ -163,6 +170,7 @@ public partial class FactoryGame
 #if ANDROID
         var touches=TouchPanel.GetState();
         if(garage&&touches.Count>=2){
+            if(screen==18){hullCorner=-1;orbit=false;return;}
             if(screen==17){tracing=false;return;}
             if(screen==14){carrying=false;return;}
             handle=-1;orbit=dragging=false;slider=null;
