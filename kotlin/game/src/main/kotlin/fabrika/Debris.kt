@@ -2,13 +2,12 @@ package fabrika
 
 import com.badlogic.gdx.math.Matrix4
 import com.badlogic.gdx.math.Vector3
-import com.badlogic.gdx.physics.bullet.Bullet
 import com.badlogic.gdx.physics.bullet.collision.*
 import com.badlogic.gdx.physics.bullet.dynamics.*
 
 /** Cosmetic simulation in metres. Only the voxel split is replicated over LAN. */
 class Debris(private val release:(VoxelGrid)->Unit) {
-    companion object { init { Bullet.init() } }
+    init { NativePhysics.ready() }
     private val config=btDefaultCollisionConfiguration()
     private val dispatcher=btCollisionDispatcher(config)
     private val broadphase=btDbvtBroadphase()

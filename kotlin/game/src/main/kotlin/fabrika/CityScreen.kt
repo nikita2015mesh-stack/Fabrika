@@ -21,6 +21,7 @@ class CityScreen {
     private val ammoNames = listOf("БРОНЕБОЙНЫЙ","ПОДКАЛИБЕРНЫЙ","ОФ","ПТУР","НУРС","РАКЕТА","ПУЛЕМЕТ","КУМУЛЯТИВНЫЙ")
     private var background: CityBackdrop? = null
     private var session: CityMatch? = null
+    private var physics:VehiclePhysics?=null
     private var link: CityNetwork? = null
     private var address = ""
     private var myIp = ""
@@ -48,6 +49,11 @@ class CityScreen {
 
     private fun enter(match: CityMatch) {
         session = match
+        if(match.local==0) {
+            val world=VehiclePhysics(true)
+            physics=world
+            match.movement=world::drive
+        }
         inspectEnemy = false
         inspectAngle = .85f
         ammo = 0
@@ -60,6 +66,9 @@ class CityScreen {
     }
 
     private fun closeSession() {
+        session?.movement=null
+        physics?.close()
+        physics=null
         voxels.dispose()
         link?.close()
         link = null

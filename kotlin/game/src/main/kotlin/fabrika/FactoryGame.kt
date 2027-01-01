@@ -317,7 +317,7 @@ class FactoryGame(private val preferencesName:String="factory-kotlin-v1") : ktx.
         }
     }
 
-    override fun pause() { fingers.clear(); studio.cancelDrag(); streets.dropTexture(); disposeTanks(); save() }
+    override fun pause() { fingers.clear(); studio.cancelDrag(); streets.dropTexture(); lab.dropTexture(); disposeTanks(); save() }
     override fun dispose() {
         save()
         streets.dispose()

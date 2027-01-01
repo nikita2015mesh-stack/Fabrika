@@ -40,6 +40,13 @@ class VoxelGrid(val part: Int, val start: IntArray, val size: IntArray) {
         other.count=count
     }
 
+    internal fun emitCells(emit:(Int,Int,Int,Int)->Unit) {
+        for(z in 0 until size[2]) for(y in 0 until size[1]) for(x in 0 until size[0]) {
+            val color=get(x,y,z)
+            if(color!=0) emit(x,y,z,palette[color])
+        }
+    }
+
     fun clear() {
         if (count==0) return
         cells.fill(0)
@@ -48,7 +55,7 @@ class VoxelGrid(val part: Int, val start: IntArray, val size: IntArray) {
     }
 
     // Local shell damage uses the same drawing units as saved plans and LAN impacts.
-    fun damage(center:CombatPoint) {
+    fun damage(center:CombatPoint,removed:((Int,Int,Int,Int)->Unit)?=null) {
         val origin=floatArrayOf(center.x,center.y,center.z)
         val lo=IntArray(3) { max(0,floor((origin[it]-24)/3).toInt()-start[it]) }
         val hi=IntArray(3) { min(size[it]-1,floor((origin[it]+24)/3).toInt()-start[it]) }
@@ -63,6 +70,7 @@ class VoxelGrid(val part: Int, val start: IntArray, val size: IntArray) {
             val distance=dx*dx+dy*dy+dz*dz
             val rough=abs(px*13+py*7+pz*5).toInt()%5*13
             if(distance < 212+rough) {
+                removed?.invoke(x,y,z,palette[get(x,y,z)])
                 cells[index(x,y,z)]=0
                 count--
                 revision++
@@ -138,7 +146,7 @@ class VoxelGrid(val part: Int, val start: IntArray, val size: IntArray) {
         }
     }
 
-    fun crater(x: Int, y: Int, z: Int, radius: Int): Int {
+    fun crater(x: Int, y: Int, z: Int, radius: Int,removed:((Int,Int,Int,Int)->Unit)?=null): Int {
         val before = count
         for (c in max(0,z-radius)..min(size[2]-1,z+radius))
             for (b in max(0,y-radius)..min(size[1]-1,y+radius))
@@ -148,6 +156,7 @@ class VoxelGrid(val part: Int, val start: IntArray, val size: IntArray) {
                     val dz = c-z
                     val i = index(a,b,c)
                     if (dx*dx+dy*dy+dz*dz <= radius*radius && cells[i] != 0.toByte()) {
+                        removed?.invoke(a,b,c,palette[get(a,b,c)])
                         cells[i] = 0
                         count--
                     }
@@ -262,12 +271,31 @@ class VoxelHull(plan: Plan) {
     val modules = plan.parts.map { VoxelGrid.from(it) }
     data class Fragment(val grid:VoxelGrid,val pivot:Part?,val angle:Float)
     val fragments = ArrayDeque<Fragment>()
+    data class Chip(val x:Float,val y:Float,val z:Float,val rgb:Int)
+    val chips=ArrayDeque<Chip>()
+
+    // Sample excavated material in hull space, including rotated gun mounts.
+    fun sampler(grid:VoxelGrid,pivot:Part?=null,angle:Float=0f,stride:Int=4): (Int,Int,Int,Int)->Unit {
+        val px=(pivot?.x ?: 0)*CELL_METRES/3
+        val py=(pivot?.y ?: 0)*CELL_METRES/3
+        val c=cos(angle)
+        val s=sin(angle)
+        var index=0
+        return { x,y,z,rgb ->
+            if(index++%stride==0 && chips.size<256) {
+                val dx=(grid.start[0]+x+.5f)*CELL_METRES-px
+                val dy=(grid.start[1]+y+.5f)*CELL_METRES-py
+                chips.add(Chip(px+c*dx-s*dy,py+s*dx+c*dy,(grid.start[2]+z+.5f)*CELL_METRES,rgb))
+            }
+        }
+    }
     private val parts = plan.parts.associateBy { it.id }
 
     fun separate(grid:VoxelGrid,pivot:Part?=null,angle:Float=0f,detach:Boolean=false) {
         val p=parts.getValue(grid.part)
         fun emit(piece:VoxelGrid) {
             if(piece.count>=4 && fragments.size<32) fragments.add(Fragment(piece,pivot,angle))
+            if(piece.count in 1..3) piece.emitCells(sampler(piece,pivot,angle,1))
         }
         if(detach && grid.count>0) {
             val piece=VoxelGrid(grid.part,grid.start,grid.size)
@@ -287,7 +315,7 @@ class VoxelHull(plan: Plan) {
         val base = hit.module.start
         val before=count
         for(grid in modules) {
-            if(grid.crater(hit.x+base[0]-grid.start[0],hit.y+base[1]-grid.start[1],hit.z+base[2]-grid.start[2],radius)>0)
+            if(grid.crater(hit.x+base[0]-grid.start[0],hit.y+base[1]-grid.start[1],hit.z+base[2]-grid.start[2],radius,sampler(grid))>0)
                 separate(grid)
         }
         return before-count

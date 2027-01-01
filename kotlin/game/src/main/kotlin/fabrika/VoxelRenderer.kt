@@ -15,7 +15,10 @@ internal class VoxelRenderer {
     private val pose=Matrix4()
     private val partMatrix=Matrix4()
     private val debris=mutableMapOf<VoxelHull,Debris>()
+    private val chips=mutableMapOf<VoxelHull,ChipBatch>()
     fun update(hull:VoxelHull,world:Matrix4,dt:Float) {
+        if(hull.chips.isNotEmpty()) chips.getOrPut(hull) { ChipBatch() }
+        chips[hull]?.update(hull,world,dt)
         if(hull.fragments.isNotEmpty())
             debris.getOrPut(hull) { Debris { meshes.remove(it)?.second?.dispose() } }.spawn(hull,world)
         debris[hull]?.step(dt)
@@ -27,6 +30,10 @@ internal class VoxelRenderer {
         debris[hull]?.draw { grid,matrix ->
             active.setUniformMatrix("u_mvp",partMatrix.set(view).mul(matrix))
             geometry(grid)?.render(active,GL20.GL_TRIANGLES)
+        }
+        chips[hull]?.let {
+            it.draw(view)
+            active.bind()
         }
     }
 
@@ -130,6 +137,8 @@ internal class VoxelRenderer {
         meshes.clear()
         debris.values.forEach { it.dispose() }
         debris.clear()
+        chips.values.forEach { it.close() }
+        chips.clear()
         shader?.dispose()
         shader=null
     }

@@ -199,7 +199,7 @@ class CombatDamage(private val plan: Plan) {
             val before=grid.count
             val pivot=pivot(p)
             val angle=rotation(pivot,aim,aux)
-            grid.damage(local(center,pivot,angle))
+            grid.damage(local(center,pivot,angle),hull.sampler(grid,pivot,angle))
             if(before==grid.count) continue
             hull.separate(grid,pivot,angle)
             val left=grid.count.toFloat()/initial.getValue(p.id)

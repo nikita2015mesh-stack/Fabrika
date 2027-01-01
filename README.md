@@ -8,7 +8,7 @@
 
 ## Технологии
 
-Kotlin, libGDX + KTX, OpenGL ES 3.0 и GLSL. Для физики техники и отделяемых фрагментов выбран Bullet Physics. Gradle собирает Android и настольную версию. GitHub Actions собирает тестовый APK. Цель для среднего Android-устройства — стабильные 60 кадров в секунду. Замеры на устройстве ещё нужны.
+Kotlin, libGDX + KTX, GLSL, OpenGL ES 3.0 на Android и OpenGL 3.3 на ПК. Bullet Physics рассчитывает движение техники и полёт крупных обломков. Мелкие осколки рисуются через GPU instancing. Gradle собирает Android и настольную версию. GitHub Actions собирает тестовый APK. Цель для среднего Android-устройства — стабильные 60 кадров в секунду. Замеры на устройстве ещё нужны.
 
 [Инструкция по сборке](kotlin/README.md). Открывайте каталог `kotlin` в Android Studio. После каждого изменения в `main` [GitHub Actions](https://github.com/nikita2015mesh-stack/Fabrika/actions/workflows/voxels.yml) запускает тесты ядра, собирает настольное приложение и сохраняет отладочный APK в артефакте `Fabrika-Kotlin`.
 

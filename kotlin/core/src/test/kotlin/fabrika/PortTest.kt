@@ -104,5 +104,22 @@ class PortTest {
         val n=tank.fire(floatArrayOf(7f,.02f,.8f),floatArrayOf(-1f,0f,0f))
         assertTrue(n>0)
         assertEquals(count-n,tank.count)
+        assertTrue(tank.chips.size in 1..n)
+    }
+
+    @Test fun smallFragmentsUseRotatedChipStreamOnly() {
+        val plan=Plan.sample(1)
+        val hull=VoxelHull(plan)
+        val turret=plan.parts.first { it.k==Kind.Башня }
+        val grid=VoxelGrid(plan.parts.last().id,intArrayOf(10,0,10),intArrayOf(3,1,1))
+        repeat(3) { grid.fill(it,0,0,0x345678) }
+        hull.separate(grid,turret,CITY_PI/2,detach=true)
+        assertTrue(hull.fragments.isEmpty())
+        assertEquals(3,hull.chips.size)
+        val chip=hull.chips.first()
+        val pivot=turret.x*CELL_METRES/3
+        assertEquals(pivot-.5f*CELL_METRES,chip.x,.0001f)
+        assertEquals(10.5f*CELL_METRES-pivot,chip.y,.0001f)
+        assertEquals(0x345678,chip.rgb)
     }
 }

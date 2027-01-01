@@ -167,6 +167,11 @@ fun resolveDamage(plan: Plan, type: Int, power: Int, distance: Float, angle: Flo
 }
 
 class CityMatch(a: Plan, b: Plan, val bot: Boolean = true, val local: Int = 0) {
+    // Both sets of controls must reach the same physics step before resolving fire.
+    var movement: ((Array<CityDriver>,FloatArray,FloatArray,Float)->Unit)? = null
+    private val thrust=FloatArray(2)
+    private val yaw=FloatArray(2)
+    private val inputs=Array(2) { CityCommand() }
     val drivers = arrayOf(CityDriver(a,0),CityDriver(b,1))
     val commands = Array(2) { CityCommand() }
     var elapsed = 0f
@@ -209,22 +214,26 @@ class CityMatch(a: Plan, b: Plan, val bot: Boolean = true, val local: Int = 0) {
             val d = drivers[i]
             val target = drivers[1-i]
             val delta = target.p - d.p
-            val distance = delta.length()
-            val bearing = delta.bearing()
             val visible = Streets.clear(d.p,target.p)
             val ai = bot && i == 1
             val input = if (ai) autopilot(d,target,visible,delta) else commands[i]
+            inputs[i]=input
             val drift = when (d.wreck.tracks) { 1 -> -.85f; 2 -> .85f; else -> 0f }
-            if (d.wreck.tracks == 3) d.speed = 0f
-            else d.hull = wrapAngle(d.hull + (input.steer*1.72f+drift*input.gas)*dt)
-            val desired = input.gas*d.wreck.mobility*d.limit*(if (input.gas < 0) .65f else 1f)
-            d.speed += (desired-d.speed)*min(1f,dt*4)
-            val step = heading(d.hull)*(d.speed*dt)
-            fun move(p: CityPoint) {
-                if (Streets.free(p) && (p-target.p).length() > 2.1f) d.p = p
-            }
-            move(CityPoint(d.x+step.x,d.y))
-            move(CityPoint(d.x,d.y+step.y))
+            yaw[i]=if(d.wreck.tracks==3) 0f else input.steer*1.72f+drift*input.gas
+            thrust[i]=input.gas*d.wreck.mobility*d.limit*(if (input.gas < 0) .65f else 1f)
+        }
+        val physics=movement
+        if(physics!=null) physics(drivers,thrust,yaw,dt)
+        else moveHeadless(dt)
+        for(i in 0..1) {
+            val d=drivers[i]
+            val target=drivers[1-i]
+            val delta=target.p-d.p
+            val distance=delta.length()
+            val bearing=delta.bearing()
+            val visible=Streets.clear(d.p,target.p)
+            val ai=bot && i==1
+            val input=inputs[i]
             d.aim = if(d.wreck.jammed(d.wreck.main)) wrapAngle(d.hull+d.wreck.rotation(d.wreck.main,0f,0f))
                 else turn(d.aim,input.aim,dt*2.7f)
             d.aux = turn(d.aux,bearing,dt*1.45f)
@@ -278,6 +287,21 @@ class CityMatch(a: Plan, b: Plan, val bot: Boolean = true, val local: Int = 0) {
                 target.hit(2*d.extra)
             }
             if (target.life <= 0) break
+        }
+    }
+
+    // JVM-only simulation used by core tests without native libraries.
+    private fun moveHeadless(dt:Float) {
+        for(i in drivers.indices) {
+            val d=drivers[i]
+            d.hull=wrapAngle(d.hull+yaw[i]*dt)
+            d.speed=if(d.wreck.tracks==3) 0f else d.speed+(thrust[i]-d.speed)*min(1f,dt*4)
+            val step=heading(d.hull)*(d.speed*dt)
+            fun move(p:CityPoint) {
+                if(Streets.free(p) && (p-drivers[1-i].p).length()>2.1f) d.p=p
+            }
+            move(CityPoint(d.x+step.x,d.y))
+            move(CityPoint(d.x,d.y+step.y))
         }
     }
 }

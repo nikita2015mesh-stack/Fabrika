@@ -11,6 +11,8 @@ class VoxelLab {
     private val renderer=VoxelRenderer()
     private val models=mutableListOf<VoxelHull>()
     private val x=floatArrayOf(-3.7f,3.7f)
+    private val goal=x.copyOf()
+    private var physics:VehiclePhysics?=null
     private var active=0
     private var aim=.8f
     private var removed=0
@@ -19,9 +21,11 @@ class VoxelLab {
 
     fun draw(g:FactoryGame,dt:Float) {
         if(models.isEmpty()) {
+            physics=VehiclePhysics(false)
             models.add(VoxelHull(g.samples[0]))
             models.add(VoxelHull(g.samples[1]))
         }
+        physics?.lab(x,goal,dt)
         renderer.begin(g)
         camera.position.set(1f,-14f,8f)
         camera.up.set(Vector3.Z)
@@ -52,13 +56,17 @@ class VoxelLab {
     }
 
     private fun move(delta:Float) {
-        x[active]=(x[active]+delta).coerceIn(if(active==0) -4.5f else 2.5f,if(active==0) -2.5f else 4.5f)
+        goal[active]=(goal[active]+delta).coerceIn(if(active==0) -4.5f else 2.5f,if(active==0) -2.5f else 4.5f)
     }
     private fun reset() {
+        physics?.close()
+        physics=null
         renderer.dispose()
         models.clear()
         x[0]=-3.7f; x[1]=3.7f
+        x.copyInto(goal)
         active=0; removed=0; aim=.8f
     }
     fun dispose() = reset()
+    fun dropTexture() = renderer.dispose()
 }

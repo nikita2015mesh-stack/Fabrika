@@ -6,6 +6,93 @@ import com.badlogic.gdx.graphics.*
 import com.badlogic.gdx.math.Matrix4
 import com.badlogic.gdx.math.Vector3
 
+private fun checkVehicles() {
+    val plan=Plan.sample(1)
+    fun scenario(test:(CityMatch)->Unit) {
+        VehiclePhysics(true).use { physics ->
+            val m=CityMatch(plan,plan,bot=false)
+            m.movement=physics::drive
+            test(m)
+        }
+    }
+    scenario { m ->
+        m.commands[0]=CityCommand(gas=1f)
+        m.commands[1]=CityCommand(gas=1f)
+        repeat(360) { m.simulate(1f/60) }
+        val gap=m.other.x-m.self.x
+        check(gap in 2f..2.2f) { "Hull contact: $gap" }
+    }
+    scenario { m ->
+        m.self.p=CityPoint(3f,8f)
+        m.commands[0]=CityCommand(gas=1f)
+        repeat(120) { m.simulate(1f/60) }
+        check(m.self.x in 3.8f..4.05f) { "Building contact: ${m.self.p}" }
+    }
+    scenario { m ->
+        m.commands[0]=CityCommand(gas=-1f,steer=1f)
+        repeat(30) { m.simulate(1f/60) }
+        check(m.self.x<14f && m.self.hull>.4f)
+        val p=m.self.p
+        val angle=m.self.hull
+        m.self.wreck.tracks=3
+        repeat(60) { m.simulate(1f/60) }
+        check((m.self.p-p).length()<.001f && kotlin.math.abs(m.self.hull-angle)<.001f)
+    }
+    VehiclePhysics(false).use { physics ->
+        val x=floatArrayOf(-3.7f,3.7f)
+        val goal=floatArrayOf(-3.4f,3.7f)
+        physics.lab(x,goal,1f/60)
+        check(x[0]>-3.7f && x[0]<goal[0])
+        repeat(90) { physics.lab(x,goal,1f/60) }
+        check(kotlin.math.abs(x[0]-goal[0])<.001f)
+    }
+    val samples=listOf(plan,Plan.sample(2))
+    VehiclePhysics(true).use { physics ->
+        CityNetwork(samples,0,port=0).use { host ->
+            host.match.movement=physics::drive
+            CityNetwork(samples,1,"127.0.0.1",host.localPort).use { peer ->
+                peer.match.commands[1]=CityCommand(gas=1f,steer=.2f)
+                repeat(40) {
+                    peer.tick(.04f)
+                    host.tick(.04f)
+                    Thread.sleep(2)
+                }
+                peer.tick(.04f)
+                check(host.connected && peer.connected)
+                check(peer.match.self.x<37f)
+                check((host.match.other.p-peer.match.self.p).length()<.001f)
+                check(kotlin.math.abs(host.match.other.hull-peer.match.self.hull)<.001f)
+            }
+        }
+    }
+}
+
+private fun checkInstances() {
+    val hull=VoxelHull(Plan.sample(1))
+    val view=Matrix4().setToOrtho2D(-1f,-1f,2f,2f,-10f,10f)
+    ChipBatch().use { batch ->
+        hull.chips.add(VoxelHull.Chip(-.5f,0f,.5f,0xff0000))
+        hull.chips.add(VoxelHull.Chip(.5f,0f,.5f,0x00ff00))
+        batch.update(hull,Matrix4(),0f)
+        Gdx.gl.glClearColor(0f,0f,0f,1f)
+        Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT)
+        batch.draw(view)
+        val frame=Pixmap.createFromFrameBuffer(0,0,1200,720)
+        try {
+            check(frame.getPixel(300,360) ushr 24>50) { "Missing red instance" }
+            check((frame.getPixel(900,360) ushr 16 and 255)>50) { "Missing green instance" }
+        } finally { frame.dispose() }
+        repeat(3) {
+            repeat(256) { hull.chips.add(VoxelHull.Chip(0f,0f,.5f,0xffffff)) }
+            batch.update(hull,Matrix4(),.01f)
+            batch.draw(view)
+        }
+        check(batch.count==512)
+        repeat(18) { batch.update(hull,Matrix4(),.1f) }
+        check(batch.count==0 && Gdx.gl.glGetError()==GL20.GL_NO_ERROR)
+    }
+}
+
 private fun checkDebris() {
     val hull=VoxelHull(Plan.sample(1))
     val barrel=hull.modules.last()
@@ -41,7 +128,7 @@ private fun checkDebris() {
 
 fun main() {
     val config=Lwjgl3ApplicationConfiguration().apply {
-        setOpenGLEmulation(Lwjgl3ApplicationConfiguration.GLEmulation.GL30,3,2)
+        setOpenGLEmulation(Lwjgl3ApplicationConfiguration.GLEmulation.GL30,3,3)
         setInitialVisible(false)
         setWindowedMode(1200,720)
         disableAudio(true)
@@ -50,6 +137,8 @@ fun main() {
     Lwjgl3Application(object:ApplicationAdapter() {
         private val game=FactoryGame("test-world")
         override fun create() {
+            checkVehicles()
+            checkInstances()
             checkDebris()
             Gdx.app.getPreferences("test-world").apply { clear(); flush() }
             game.create()
