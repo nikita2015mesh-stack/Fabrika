@@ -14,6 +14,7 @@ class FactoryGame(private val preferencesName:String="factory-kotlin-v1") : ktx.
     lateinit var batch: SpriteBatch
     private lateinit var atlas: Texture
     private lateinit var font: Texture
+    private lateinit var art:MachineArt
     private lateinit var belts:Belts
     private lateinit var white: Texture
     private val panel = Color.valueOf("203447")
@@ -57,6 +58,7 @@ class FactoryGame(private val preferencesName:String="factory-kotlin-v1") : ktx.
         batch = SpriteBatch()
         atlas = Texture("atlas.png")
         belts = Belts()
+        art = MachineArt()
         font = Texture("font.png")
         val pixel = Pixmap(1,1,Pixmap.Format.RGBA8888)
         pixel.setColor(Color.WHITE)
@@ -153,7 +155,7 @@ class FactoryGame(private val preferencesName:String="factory-kotlin-v1") : ktx.
             val x=20+j%3*387
             val y=101+j/3*130
             btn(x,y,385,126,"") { choose(k) }
-            tile(icon(k),x+54,y+61,85)
+            machine(k,x+54,y+61,85)
             text(Factory.names[k],x+237,y+28,16)
             val ok=world.plates>=Factory.costs[k] && world.engines>=Factory.motors[k]
             text("${Factory.costs[k]} СЛ.  ${Factory.motors[k]} М.",x+237,y+62,14,if(ok) gold else Color.SALMON)
@@ -205,10 +207,11 @@ class FactoryGame(private val preferencesName:String="factory-kotlin-v1") : ktx.
             n%4*313+4,n/4*313+4,305,305,false,false)
     }
 
-    private fun icon(k:Int) = Factory.process[k]?.icon ?: when(k) {
-        0 -> 15
-        12 -> 6
-        else -> k-1
+    private fun machine(k:Int,x:Int,y:Int,size:Int,d:Int=0,frame:Int=0,enabled:Boolean=true) {
+        val color=if(enabled) Color.WHITE else Color.GRAY
+        if(k<10) tile(if(k==0) 15 else k-1,x,y,size,d,color)
+        batch.color=color
+        if(k>0) art.show(batch,k,x,y,size,d,frame)
     }
 
     override fun resize(width:Int,height:Int) = view.update(width,height,true)
@@ -248,11 +251,23 @@ class FactoryGame(private val preferencesName:String="factory-kotlin-v1") : ktx.
                 val k = kind[i]
                 box(x-47,y-47,94,94,if (deposit[i]>0) teal else panel)
                 tile(if (deposit[i]>0) 10 else 9,x,y,93,0,if (deposit[i]>0) gold else hint)
-                if (k==2) belts.draw(batch,x,y,dir[i],curve(i))
-                else if (k != 0) tile(icon(k),x,y,84,dir[i],if (k in 6..7 && branch[i]!=0) Color.GRAY else Color.WHITE)
+                val enabled=k !in 6..7 || branch[i]==0
+                val running=enabled && when(k) {
+                    1,8 -> cargo[i]==0
+                    2,4,5 -> cargo[i]>0 && !waiting[i]
+                    3,9,12 -> cargo[i]>0
+                    6 -> plates>=4
+                    7 -> precision>0 || gears>=2 && plates>=2
+                    else -> Factory.process[k]?.let { cargo[i]==0 && a[i]>0 && (it.right==0 || b[i]>0) } ?: false
+                }
+                val frame=if(running) (phase*4).toInt() else 0
+                if (k==2) {
+                    belts.draw(batch,x,y,dir[i],curve(i))
+                    if(curve(i)==0) art.show(batch,k,x,y,96,dir[i],frame)
+                } else if (k != 0) machine(k,x,y,84,dir[i],frame,enabled)
                 if (k >= 10) {
                     box(x-45,y-44,90,20,panel)
-                    text(Factory.names[k],x,y-34,8)
+                    text(Factory.names[k],x,y-34,minOf(8,88/Factory.names[k].length))
                 }
 
                 if (Factory.process[k]!=null) text("${a[i]} / ${b[i]}",x,y+32,10)
@@ -281,8 +296,8 @@ class FactoryGame(private val preferencesName:String="factory-kotlin-v1") : ktx.
             val x = 72+j*105
             box(x-51,580,102,124,if (tool == k) teal else panel)
             if (tool == k) box(x-51,580,102,4,gold)
-            tile(icon(k),x,617,60)
-            text(Factory.names[k],x,662,9)
+            machine(k,x,617,60)
+            text(Factory.names[k],x,662,minOf(9,98/Factory.names[k].length))
             text("${Factory.costs[k]}",x,686,12,gold)
         }
     }
@@ -331,6 +346,7 @@ class FactoryGame(private val preferencesName:String="factory-kotlin-v1") : ktx.
         disposeTanks()
         batch.dispose()
         atlas.dispose()
+        art.dispose()
         belts.dispose()
         font.dispose()
         (white.textureData as com.badlogic.gdx.graphics.glutils.PixmapTextureData).consumePixmap().dispose()
