@@ -20,7 +20,7 @@ class CityNetwork(
 ) : Closeable {
     companion object {
         const val PORT = 39761
-        const val MAGIC = 0x46414241 // Includes both turret angles for each impact.
+        const val MAGIC = 0x46414243 // Terrain event acknowledgements and ground targeting.
 
         fun addresses(): String = runCatching {
             NetworkInterface.getNetworkInterfaces().toList().filter { it.isUp }
@@ -59,7 +59,8 @@ class CityNetwork(
     private var lastPacket = 0
     private var silence = 0f
     private var sendIn = 0f
-    private val buffer = ByteBuffer.allocate(493).order(ByteOrder.LITTLE_ENDIAN)
+    private var acknowledged=0
+    private val buffer = ByteBuffer.allocate(1017).order(ByteOrder.LITTLE_ENDIAN)
     var connected = false
         private set
     var message = if (host) "ЖДУ ИГРОКА" else "ПОДКЛЮЧЕНИЕ"
@@ -78,7 +79,8 @@ class CityNetwork(
                 putFloat(cmd.steer)
                 putFloat(cmd.aim)
                 putInt(cmd.ammo)
-                put(if (cmd.fire) 1.toByte() else 0.toByte())
+                putInt(match.streets.revision)
+                put(((cmd.ground shl 2) or (if (cmd.fire) 1 else 0) or (if (cmd.launch) 2 else 0)).toByte())
             } else {
                 putFloat(match.elapsed)
                 for (d in match.drivers) {
@@ -89,6 +91,7 @@ class CityNetwork(
                     putFloat(d.aux)
                     putFloat(d.speed)
                     putFloat(d.reload)
+                    putFloat(d.salvo)
                     putFloat(d.small)
                     putFloat(d.flash)
                     putFloat(d.hurt)
@@ -103,25 +106,34 @@ class CityNetwork(
                     putFloat(d.missileY)
                     putFloat(d.course)
                 }
+                putInt(acknowledged)
+                for(i in acknowledged until minOf(acknowledged+128,match.streets.revision))
+                    putInt(match.streets.event(i))
             }
             flip()
         }
     }
 
     private fun decode(): Boolean = with(buffer) {
-        if (remaining() != (if (host) 33 else 492) || int != MAGIC) return false
+        if(host && remaining()!=37) return false
+        if(!host && (remaining() !in 504..1016 || remaining()%4!=0)) return false
+        if(int!=MAGIC) return false
         val seq = int
         val side = int
         val index = int
         if (seq <= lastPacket || side != 1-match.local || index !in samples.indices) return false
-        for (i in 16..limit()-4 step 4) {
+        for (i in 16..(if(host) 28 else 496) step 4) {
             val v = getFloat(i)
             if (!v.isFinite() || abs(v) > 100000) return false
         }
         if (lastPacket == 0) match.drivers[side] = CityDriver(samples[index],side)
         if (host) {
+            val ack=getInt(32)
+            if(ack !in 0..match.streets.revision) return false
+            acknowledged=ack
+            val flags = get(36).toInt()
             match.commands[1] = CityCommand(float.coerceIn(-1f,1f),float.coerceIn(-1f,1f),
-                wrapAngle(float),int.coerceIn(0,7),get().toInt() != 0)
+                wrapAngle(float),int.coerceIn(0,7),fire = flags and 1 != 0,launch = flags and 2 != 0,ground=(flags ushr 2).coerceIn(0,2))
         } else {
             match.elapsed = float
             for (d in match.drivers) {
@@ -131,6 +143,7 @@ class CityNetwork(
                 d.aux = wrapAngle(float)
                 d.speed = float
                 d.reload = float
+                d.salvo = float.coerceIn(0f,6f)
                 d.small = float
                 d.flash = float
                 d.hurt = float
@@ -143,6 +156,14 @@ class CityNetwork(
                 d.missileTime = float
                 d.missile = CityPoint(float,float)
                 d.course = float
+            }
+            val start=int
+            if(start in 0..match.streets.revision) {
+                var index=start
+                while(hasRemaining()) {
+                    val code=int
+                    if(index++==match.streets.revision && code ushr 20 in 0..7) match.streets.replay(code)
+                }
             }
         }
         lastPacket = seq

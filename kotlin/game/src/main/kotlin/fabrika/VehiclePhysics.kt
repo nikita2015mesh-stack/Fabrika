@@ -13,7 +13,7 @@ internal object NativePhysics {
 }
 
 /** Planar tracked vehicles. City coordinates use the map scale, the lab uses metres. */
-class VehiclePhysics(city:Boolean) : AutoCloseable {
+class VehiclePhysics(private val city:Boolean, private val streets:Streets=Streets()) : AutoCloseable {
     init { NativePhysics.ready() }
     private val config=btDefaultCollisionConfiguration()
     private val dispatcher=btCollisionDispatcher(config)
@@ -27,14 +27,52 @@ class VehiclePhysics(city:Boolean) : AutoCloseable {
     private val position=Vector3()
     private val fixed=1f/120
     private var remainder=0f
+    private val versions=IntArray(16) { -1 }
+    private val buildings=Array(16) { mutableListOf<btRigidBody>() }
+
+    private fun syncBuildings() {
+        for(i in buildings.indices) {
+            if(versions[i]==streets.revisions[i]) continue
+            versions[i]=streets.revisions[i]
+            val pieces=buildings[i]
+            for(body in pieces) {
+                val pair=bodies.removeAt(bodies.indexOfFirst { it.first===body })
+                world.removeRigidBody(body)
+                body.dispose()
+                pair.second.dispose()
+            }
+            pieces.clear()
+            val x=5f+i%4*12
+            val y=5f+i/4*12
+            if(versions[i]==0) {
+                pieces.add(box(x+3.5f,y+3.5f,3.5f,3.5f))
+                continue
+            }
+            // Merge intact cells into horizontal runs only in the changed building.
+            for(row in 0..13) {
+                val cy=y+row*.5f+.25f
+                var start=0
+                for(col in 0..14) {
+                    if(col<14 && streets.wall(x+col*.5f+.25f,cy)) continue
+                    if(col>start) pieces.add(box(x+(start+col)*.25f,cy,(col-start)*.25f,.25f))
+                    start=col+1
+                }
+            }
+        }
+    }
 
     init {
         world.setGravity(Vector3.Zero)
         if(city) {
-            for(i in 0..3) for(j in 0..3) box(8.5f+12*i,8.5f+12*j,3.5f,3.5f)
+            syncBuildings()
             for(edge in floatArrayOf(0f,52f)) {
                 box(edge,26f,1f,26f)
                 box(26f,edge,26f,1f)
+            }
+        } else {
+            for(sign in listOf(-1f,1f)) {
+                box(sign*7.2f,0f,.5f,5f)
+                box(0f,sign*4.6f,8f,.5f)
             }
         }
     }
@@ -65,9 +103,11 @@ class VehiclePhysics(city:Boolean) : AutoCloseable {
     }
 
     fun drive(drivers:Array<CityDriver>,speed:FloatArray,yaw:FloatArray,dt:Float) {
+        if(city) syncBuildings()
         for(i in drivers.indices) {
             val d=drivers[i]
-            if(tanks[i]==null) tanks[i]=box(d.x,d.y,1.05f,.69f,d.hull,12000f)
+            if(tanks[i]==null) tanks[i]=if(city) box(d.x,d.y,1.05f,.69f,d.hull,12000f)
+                else box(d.x,d.y,2.2f,1.5f,d.hull,12000f)
         }
         advance(dt) {
             for(i in drivers.indices) {
@@ -100,20 +140,6 @@ class VehiclePhysics(city:Boolean) : AutoCloseable {
             val v=tank.linearVelocity
             d.speed=x*v.x+y*v.y
         }
-    }
-
-    fun lab(x:FloatArray,goal:FloatArray,dt:Float) {
-        for(i in x.indices) if(tanks[i]==null) tanks[i]=box(x[i],0f,2.2f,1.5f,0f,12000f)
-        advance(dt) {
-            for(i in x.indices) {
-                val tank=tanks[i]!!
-                val error=goal[i]-tank.worldTransform.getTranslation(position).x
-                tank.activate()
-                val acceleration=100*error-20*tank.linearVelocity.x
-                tank.applyCentralImpulse(impulse.set(12000f*fixed*acceleration,0f,0f))
-            }
-        }
-        for(i in x.indices) x[i]=tanks[i]!!.worldTransform.getTranslation(position).x
     }
 
     override fun close() {

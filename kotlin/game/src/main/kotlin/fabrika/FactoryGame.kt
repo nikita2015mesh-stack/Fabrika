@@ -69,7 +69,7 @@ class FactoryGame(private val preferencesName:String="factory-kotlin-v1") : ktx.
                 if (p.x !in 0f..1200f || p.y !in 0f..720f) return false
                 p.y = 720-p.y
                 fingers[pointer] = p
-                if (fingers.size > 1 && screen != "city") { studio.cancelDrag(); return true }
+                if (fingers.size > 1 && screen != "city" && screen != "voxels") { studio.cancelDrag(); return true }
                 val buttonHit = hits.lastOrNull { p.x >= it.x && p.x < it.x+it.w && p.y >= it.y && p.y < it.y+it.h }
                 if (buttonHit != null) {
                     hits.clear()
@@ -208,8 +208,9 @@ class FactoryGame(private val preferencesName:String="factory-kotlin-v1") : ktx.
 
     override fun resize(width:Int,height:Int) = view.update(width,height,true)
 
-    override fun render() {
-        val dt = Gdx.graphics.deltaTime.coerceAtMost(0.25f)
+    override fun render() = renderFrame(Gdx.graphics.deltaTime.coerceAtMost(0.25f))
+
+    fun renderFrame(dt:Float) {
         if (!paused) phase += dt*1.6f
         if (phase >= 1f) {
             phase--

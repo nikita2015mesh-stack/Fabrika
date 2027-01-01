@@ -33,6 +33,10 @@ class CityScreen {
     private var look = 0f
     private val pad = Vector2()
     private var trigger = 0f
+    private var ground=0
+    private var seenImpact=0
+    private var dust=0f
+    private var launcher = 0f
     private var padId = -1
     private var lookId = -1
     private var lastX = 0f
@@ -50,7 +54,7 @@ class CityScreen {
     private fun enter(match: CityMatch) {
         session = match
         if(match.local==0) {
-            val world=VehiclePhysics(true)
+            val world=VehiclePhysics(true,match.streets)
             physics=world
             match.movement=world::drive
         }
@@ -59,6 +63,10 @@ class CityScreen {
         ammo = 0
         look = match.self.aim
         trigger = 0f
+        ground=0
+        seenImpact=0
+        dust=0f
+        launcher = 0f
         padId = -1
         lookId = -1
         pad.setZero()
@@ -137,6 +145,7 @@ class CityScreen {
             return
         }
         m.effects(dt)
+        dust=max(0f,dust-dt)
         if (g.fingers.isEmpty()) waitForRelease = false
         controls(g,m,dt)
         if (m.bot) m.simulate(dt) else link?.tick(dt)
@@ -155,7 +164,8 @@ class CityScreen {
                 when {
                     m.over -> if (p.y < 630 && lookId < 0) { lookId = id; lastX = p.x }
                     p.x < 390 && p.y > 355 -> if (padId < 0) padId = id
-                    p.x >= 870 && p.y in 350f..450f -> continue
+                    p.x >= 870 && p.y in 280f..450f -> continue
+                    p.x >= 945 && p.y >= 610 -> if (m.self.rockets) launcher = .12f
                     p.x >= 945 && p.y > 450 -> fire = true
                     lookId < 0 -> { lookId = id; lastX = p.x }
                 }
@@ -183,8 +193,11 @@ class CityScreen {
         if (keyboard.isKeyPressed(Keys.RIGHT)) look = wrapAngle(look+dt*1.6f)
         if (keyboard.isKeyJustPressed(Keys.Q)) ammo = (ammo+7)%8
         if (keyboard.isKeyJustPressed(Keys.E)) ammo = (ammo+1)%8
+        if (keyboard.isKeyJustPressed(Keys.G)) ground=(ground+1)%3
         if (fire || keyboard.isKeyPressed(Keys.SPACE)) trigger = .12f
-        m.commands[m.local] = CityCommand(gas,steer,look,ammo,trigger>0)
+        if (keyboard.isKeyPressed(Keys.R) && m.self.rockets) launcher = .12f
+        m.commands[m.local] = CityCommand(gas,steer,look,ammo,trigger>0,launcher>0,ground)
+        launcher = max(0f,launcher-dt)
         trigger = max(0f,trigger-dt)
     }
 
@@ -248,16 +261,35 @@ class CityScreen {
         var eye = self.p
         for (i in 0 until 55) {
             val next = eye-f*.11f
-            if (Streets.wall(next)) break
+            if (m.streets.wall(next)) break
             eye = next
         }
         val height = max(1f,(eye-self.p).length()*.46f)
         val scene = background ?: CityBackdrop().also { background = it }
-        scene.draw(batch,eye,f,right,height)
+        scene.draw(batch,m.streets,eye,f,right,height)
+        if(seenImpact!=m.streets.revision) {
+            seenImpact=m.streets.revision
+            dust=.6f
+        }
+        if(dust>0) {
+            val offset=m.streets.impact-eye
+            val z=offset.dot(f)
+            if(z>1f) {
+                val t=1f-dust/.6f
+                val scale=720f/z
+                for(i in 0..47) {
+                    val dx=cos(i*13f)*(1+i%6)*t*.65f
+                    val rise=(1+i%5)*t*(1-t)*2.5f
+                    val w=(scale*(.08f+i%4*.055f)*(1-t)).toInt()+1
+                    box(600+((offset.dot(right)+dx)*scale).toInt(),257+((height-rise)*scale).toInt(),
+                        w,w,if(t<.18f) gold else if(i%3==0) Color.DARK_GRAY else Color.TAN)
+                }
+            }
+        }
         val delta = other.p-eye
         val depth = delta.dot(f)
         var aimY = 331
-        if (depth>1 && Streets.clear(other.p,self.p) && Streets.clear(eye,other.p)) {
+        if (depth>1 && m.streets.clear(other.p,self.p) && m.streets.clear(eye,other.p)) {
             val x = 600+(780*delta.dot(right)/depth).toInt()
             val y = 257+(708*(height-.48f)/depth).toInt()
             val size = (2450/depth).toInt().coerceIn(46,540)
@@ -269,6 +301,10 @@ class CityScreen {
                 text(other.life.toString()+"/"+other.maxLife,x,top+12,12)
                 if (abs(x-600)<75) aimY = y
             }
+        }
+        if(ground!=0) {
+            val point=m.streets.trace(self.p,heading(self.aim),if(ground==1) 7f else 14f)-eye
+            aimY=(257+708*height/point.dot(f).coerceAtLeast(1f)).toInt().coerceIn(100,590)
         }
         drawDriver(g,self,false,600,521,475)
         if (self.wreck.count>0 || self.wreck.tracks!=0) {
@@ -288,7 +324,13 @@ class CityScreen {
         val sec = m.elapsed.toInt()
         text((sec/60).toString().padStart(2,'0')+":"+(sec%60).toString().padStart(2,'0'),1093,31,17,mint)
         box(987,78,196,196,ink)
-        for (x in 5..50 step 12) for (y in 5..50 step 12) box(1006+y*3,250-(x+6)*3,21,21,panel)
+        for(i in 0..15) {
+            val x=5+i%4*12
+            val y=5+i/4*12
+            if(m.streets.revisions[i]==0) box(1006+y*3,250-(x+6)*3,21,21,panel)
+            else for(a in x..x+6) for(b in y..y+6)
+                if(m.streets.wall(a+.5f,b+.5f)) box(1006+b*3,250-a*3,3,3,panel)
+        }
         for (d in m.drivers) {
             val x = 1006+(d.y*3).toInt()
             val y = 250-(d.x*3).toInt()
@@ -301,6 +343,9 @@ class CityScreen {
             box(190+v.x.toInt(),538+v.y.toInt(),8,8,Color.WHITE)
         }
         box(164+(pad.x*82).toInt(),512+(pad.y*82).toInt(),60,60,padColor)
+        box(870,282,320,62,panel)
+        text(when(ground) { 1 -> "ГРУНТ  7 М"; 2 -> "ГРУНТ  14 М"; else -> "ПРЯМОЙ ОГОНЬ" },1030,313,15,mint)
+        hit(870,282,320,62) { ground=(ground+1)%3 }
         box(870,350,320,100,ink)
         text("< "+ammoNames[ammo]+" >",1030,400,15,gold)
         hit(870,350,160,100) { ammo = (ammo+7)%8 }
@@ -309,9 +354,13 @@ class CityScreen {
         box(965,490,196,120,if (self.reload>0) panel else gold)
         fun seconds(t: Float) = String.format(Locale.ROOT,"%.1f",t)
         text(if (self.reload>0) seconds(self.reload) else "ОГОНЬ",1063,550,21,if (self.reload>0) Color.WHITE else ink)
-        hit(945,451,255,269) { trigger = .12f }
-        if (self.machineGun) text("ПУЛЕМЕТ",1063,637,14,if (self.burst>0) gold else mint)
-        if (self.rockets) text(if (self.salvo>0) "РАКЕТЫ "+seconds(self.salvo) else "РАКЕТЫ",1063,671,14,if (self.salvo>0) gold else mint)
+        hit(945,451,255,159) { trigger = .12f }
+        if (self.machineGun) text("ПУЛЕМЕТ",1063,470,14,if (self.burst>0) gold else mint)
+        if (self.rockets) {
+            box(965,624,196,80,if (self.salvo>0) panel else mint)
+            text(if (self.salvo>0) "РАКЕТЫ "+seconds(self.salvo) else "РАКЕТЫ",1063,664,17,if (self.salvo>0) gold else ink)
+            hit(945,610,255,110) { launcher = .12f }
+        }
         box(372,657,456,44,ink)
         box(378,663,444*self.life/self.maxLife,32,if (self.hurt>0) red else green)
         text(self.life.toString()+" / "+self.maxLife,600,679,18)

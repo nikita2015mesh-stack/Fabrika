@@ -22,12 +22,83 @@ fun wrapAngle(angle: Float): Float {
     }
 }
 
-object Streets {
-    fun wall(x: Float, y: Float) = x < 1 || y < 1 || x >= 51 || y >= 51 || (x % 12 >= 5 && y % 12 >= 5)
-    fun wall(p: CityPoint) = wall(p.x, p.y)
-    fun free(p: CityPoint): Boolean =
-        !wall(p.x-.69f,p.y-.69f) && !wall(p.x-.69f,p.y+.69f) &&
-        !wall(p.x+.69f,p.y-.69f) && !wall(p.x+.69f,p.y+.69f)
+class Streets {
+    // Each building occupies a 14 x 14 block of half-metre columns.
+    private val solid = BooleanArray(104*104) {
+        val x=it%104
+        val y=it/104
+        x%24>=10 && y%24>=10
+    }
+    private val depths = ByteArray(solid.size)
+    val revisions = IntArray(16)
+    private val history = mutableListOf<Int>()
+    val revision get() = history.size
+    fun event(i:Int) = history[i]
+    var impact = CityPoint(0f,0f)
+        private set
+
+    fun wall(x:Float,y:Float) = x<1 || y<1 || x>=51 || y>=51 ||
+        solid[(y*2).toInt()*104+(x*2).toInt()]
+    fun wall(p:CityPoint) = wall(p.x,p.y)
+    fun depth(x:Float,y:Float):Float {
+        if(x<1 || y<1 || x>=51 || y>=51) return 0f
+        return depths[(y*2).toInt()*104+(x*2).toInt()]*.1f
+    }
+    fun free(p:CityPoint):Boolean {
+        for(y in ((p.y-.69f)*2).toInt()..((p.y+.69f)*2).toInt())
+            for(x in ((p.x-.69f)*2).toInt()..((p.x+.69f)*2).toInt())
+                if(x !in 2..101 || y !in 2..101 || solid[y*104+x]) return false
+        return true
+    }
+
+    fun trace(from:CityPoint,dir:CityPoint,range:Float):CityPoint {
+        var t=0f
+        while(t<range && !wall(from.x+dir.x*t,from.y+dir.y*t)) t+=.08f
+        return from+dir*min(t,range)
+    }
+
+    fun blast(p:CityPoint,ammo:Int) {
+        if(ammo==6 || p.x<1 || p.y<1 || p.x>=51 || p.y>=51) return
+        replay((p.x*16).roundToInt() or ((p.y*16).roundToInt() shl 10) or (ammo shl 20))
+    }
+
+    // Quantise before applying so the peer carves exactly the same columns.
+    fun replay(code:Int) {
+        val ammo=code ushr 20
+        val px=(code and 1023)/16f
+        val py=((code ushr 10) and 1023)/16f
+        val radius=when(ammo) {
+            2 -> 2.8f
+            3,4,5 -> 2.3f
+            1 -> .8f
+            else -> 1.35f
+        }
+        var changed=false
+        val dirty=BooleanArray(16)
+        for(y in max(2,((py-radius)*2).toInt())..min(101,((py+radius)*2).toInt()))
+            for(x in max(2,((px-radius)*2).toInt())..min(101,((px+radius)*2).toInt())) {
+                val dx=x*.5f+.25f-px
+                val dy=y*.5f+.25f-py
+                val falloff=1f-(dx*dx+dy*dy)/(radius*radius)
+                if(falloff<=0) continue
+                val i=y*104+x
+                if(solid[i]) {
+                    solid[i]=false
+                    dirty[y/24*4+x/24]=true
+                    changed=true
+                }
+                val next=min(14,depths[i]+max(1,(radius*4*falloff).roundToInt()))
+                if(next>depths[i]) {
+                    depths[i]=next.toByte()
+                    changed=true
+                }
+            }
+        if(changed) {
+            for(i in dirty.indices) if(dirty[i]) revisions[i]++
+            impact=CityPoint(px,py)
+            history.add(code)
+        }
+    }
 
     fun clear(a: CityPoint, b: CityPoint): Boolean {
         val delta = b-a
@@ -66,7 +137,7 @@ object Streets {
 }
 
 data class CityCommand(val gas: Float = 0f, val steer: Float = 0f, val aim: Float = 0f,
-                       val ammo: Int = 0, val fire: Boolean = false)
+                       val ammo: Int = 0, val fire: Boolean = false, val launch: Boolean = false, val ground:Int = 0)
 
 class CityDriver(val plan: Plan, side: Int) {
     val wreck = CombatDamage(plan)
@@ -167,6 +238,7 @@ fun resolveDamage(plan: Plan, type: Int, power: Int, distance: Float, angle: Flo
 }
 
 class CityMatch(a: Plan, b: Plan, val bot: Boolean = true, val local: Int = 0) {
+    val streets=Streets()
     // Both sets of controls must reach the same physics step before resolving fire.
     var movement: ((Array<CityDriver>,FloatArray,FloatArray,Float)->Unit)? = null
     private val thrust=FloatArray(2)
@@ -190,7 +262,7 @@ class CityMatch(a: Plan, b: Plan, val bot: Boolean = true, val local: Int = 0) {
 
     private fun autopilot(d: CityDriver, enemy: CityDriver, visible: Boolean, delta: CityPoint): CityCommand {
         if (!visible && elapsed >= routeTime) {
-            waypoint = Streets.waypoint(d.p,enemy.p)
+            waypoint = streets.waypoint(d.p,enemy.p)
             routeTime = elapsed+.22f
         }
         val error = wrapAngle((if (visible) delta else waypoint-d.p).bearing()-d.hull)
@@ -200,7 +272,7 @@ class CityMatch(a: Plan, b: Plan, val bot: Boolean = true, val local: Int = 0) {
             else -> 0f
         }
         return CityCommand(gas,(error*2).coerceIn(-1f,1f),
-            delta.bearing()+.055f*sin(elapsed*2),fire = visible && elapsed > 2)
+            delta.bearing()+.055f*sin(elapsed*2),fire = visible && elapsed > 2,launch = visible && elapsed > 2)
     }
 
     private fun turn(current: Float, target: Float, limit: Float) =
@@ -214,13 +286,13 @@ class CityMatch(a: Plan, b: Plan, val bot: Boolean = true, val local: Int = 0) {
             val d = drivers[i]
             val target = drivers[1-i]
             val delta = target.p - d.p
-            val visible = Streets.clear(d.p,target.p)
+            val visible = streets.clear(d.p,target.p)
             val ai = bot && i == 1
             val input = if (ai) autopilot(d,target,visible,delta) else commands[i]
             inputs[i]=input
             val drift = when (d.wreck.tracks) { 1 -> -.85f; 2 -> .85f; else -> 0f }
             yaw[i]=if(d.wreck.tracks==3) 0f else input.steer*1.72f+drift*input.gas
-            thrust[i]=input.gas*d.wreck.mobility*d.limit*(if (input.gas < 0) .65f else 1f)
+            thrust[i]=input.gas*(1f-.45f*streets.depth(d.x,d.y))*d.wreck.mobility*d.limit*(if (input.gas < 0) .65f else 1f)
         }
         val physics=movement
         if(physics!=null) physics(drivers,thrust,yaw,dt)
@@ -231,7 +303,7 @@ class CityMatch(a: Plan, b: Plan, val bot: Boolean = true, val local: Int = 0) {
             val delta=target.p-d.p
             val distance=delta.length()
             val bearing=delta.bearing()
-            val visible=Streets.clear(d.p,target.p)
+            val visible=streets.clear(d.p,target.p)
             val ai=bot && i==1
             val input=inputs[i]
             d.aim = if(d.wreck.jammed(d.wreck.main)) wrapAngle(d.hull+d.wreck.rotation(d.wreck.main,0f,0f))
@@ -246,7 +318,10 @@ class CityMatch(a: Plan, b: Plan, val bot: Boolean = true, val local: Int = 0) {
                 d.missileTime -= dt
                 d.course = turn(d.course,input.aim,2*dt)
                 val next = d.missile+heading(d.course)*(dt*13)
-                if (Streets.wall(next) || !Streets.clear(d.missile,next)) d.missileTime = 0f
+                if (streets.wall(next) || !streets.clear(d.missile,next)) {
+                    streets.blast(streets.trace(d.missile,heading(d.course),dt*13),3)
+                    d.missileTime = 0f
+                }
                 else if ((next-target.p).length() < 1) {
                     target.impact(3,d.damage,distance,d.course,0f)
                     d.missileTime = 0f
@@ -255,7 +330,11 @@ class CityMatch(a: Plan, b: Plan, val bot: Boolean = true, val local: Int = 0) {
             }
 
             val ammo = input.ammo
-            val aimed = visible && abs(wrapAngle(bearing-d.aim)) < atan2(.94f,distance)
+            val aimed = input.ground==0 && visible && abs(wrapAngle(bearing-d.aim)) < atan2(.94f,distance)
+            fun terrainShot(type:Int) {
+                val range=when(input.ground) { 1 -> 7f; 2 -> 14f; else -> 74f }
+                streets.blast(streets.trace(d.p,heading(d.aim),range),type)
+            }
             if (input.fire && d.canFire(ammo) && d.reload <= 0 && d.missileTime <= 0) {
                 d.reload = if (ai) 3.4f else when (ammo) {
                     3 -> 5f
@@ -265,22 +344,25 @@ class CityMatch(a: Plan, b: Plan, val bot: Boolean = true, val local: Int = 0) {
                     else -> 2.1f
                 }
                 d.flash = if (ammo == 6) .05f else .15f
-                if (ammo == 3) {
+                if (ammo == 3 && input.ground==0) {
                     d.missile = d.p
                     d.course = d.aim
                     d.missileTime = 5f
                 } else if (aimed) {
                     target.impact(ammo,d.damage,distance,d.aim,sin(wrapAngle(d.aim-bearing))*distance*44)
-                }
+                } else if(ammo!=6) terrainShot(ammo)
             }
             d.burst -= dt
-            d.salvo -= dt
+            d.salvo = max(0f,d.salvo-dt)
+            if (input.launch && d.rockets && d.salvo <= 0) {
+                if(aimed) target.hit(12) else terrainShot(5)
+                d.salvo = 6f
+            }
             if (input.fire && aimed) {
                 if (ammo != 6 && d.machineGun && d.burst <= 0) {
                     target.impact(6,d.damage,distance,d.aim,wrapAngle(d.aim-bearing))
                     d.burst = .25f
                 }
-                if (d.rockets && d.salvo <= 0) { target.hit(12); d.salvo = 6f }
             }
             if (d.extra > 0 && visible && d.small <= 0 && abs(wrapAngle(bearing-d.aux)) < .035f) {
                 d.small = 2.6f
@@ -298,7 +380,7 @@ class CityMatch(a: Plan, b: Plan, val bot: Boolean = true, val local: Int = 0) {
             d.speed=if(d.wreck.tracks==3) 0f else d.speed+(thrust[i]-d.speed)*min(1f,dt*4)
             val step=heading(d.hull)*(d.speed*dt)
             fun move(p:CityPoint) {
-                if(Streets.free(p) && (p-drivers[1-i].p).length()>2.1f) d.p=p
+                if(streets.free(p) && (p-drivers[1-i].p).length()>2.1f) d.p=p
             }
             move(CityPoint(d.x+step.x,d.y))
             move(CityPoint(d.x,d.y+step.y))

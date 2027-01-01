@@ -38,13 +38,31 @@ private fun checkVehicles() {
         repeat(60) { m.simulate(1f/60) }
         check((m.self.p-p).length()<.001f && kotlin.math.abs(m.self.hull-angle)<.001f)
     }
+    val breach=CityMatch(plan,plan,false)
+    VehiclePhysics(true,breach.streets).use { physics ->
+        breach.movement=physics::drive
+        breach.self.p=CityPoint(3f,8.5f)
+        breach.commands[0]=CityCommand(gas=1f)
+        repeat(90) { breach.simulate(1f/60) }
+        check(breach.self.x < 4.1f)
+        for(x in listOf(5f,7.5f,10f)) breach.streets.blast(CityPoint(x,8.5f),2)
+        repeat(360) { breach.simulate(1f/60) }
+        val midway=breach.self.x
+        repeat(180) { breach.simulate(1f/60) }
+        check(breach.self.x>13.1f && breach.self.x>midway) { "Breach blocked: $midway -> ${breach.self.x}" }
+    }
     VehiclePhysics(false).use { physics ->
-        val x=floatArrayOf(-3.7f,3.7f)
-        val goal=floatArrayOf(-3.4f,3.7f)
-        physics.lab(x,goal,1f/60)
-        check(x[0]>-3.7f && x[0]<goal[0])
-        repeat(90) { physics.lab(x,goal,1f/60) }
-        check(kotlin.math.abs(x[0]-goal[0])<.001f)
+        val pair=Array(2) { CityDriver(plan,it).apply { p=CityPoint(if(it==0) -3.7f else 3.7f,0f) } }
+        val speed=floatArrayOf(1f,0f)
+        val yaw=floatArrayOf(1f,0f)
+        repeat(60) { physics.drive(pair,speed,yaw,1f/60) }
+        check(pair[0].x > -3.7f && pair[0].y > .1f && pair[0].hull > .5f)
+        check(pair[1].x == 3.7f)
+        speed[0]=0f
+        yaw[0]=0f
+        speed[1]=1f
+        repeat(30) { physics.drive(pair,speed,yaw,1f/60) }
+        check(pair[1].x < 3.6f)
     }
     val samples=listOf(plan,Plan.sample(2))
     VehiclePhysics(true).use { physics ->
@@ -243,6 +261,35 @@ fun main() {
             game.pause()
             game.resume()
             frame("city-resumed")
+            tap(65,32,"arena")
+            val armed=Plan.sample(0)
+            armed.add(Kind.Ракетница,0,0,28,12,8,6)
+            game.city(armed,Plan.sample(1),false)
+            frame("launcher")
+            tap(1050,665,"city")
+            frame("launcher-fired")
+            tap(1010,315,"city")
+            tap(1100,400,"city")
+            tap(1100,400,"city")
+            tap(1040,550,"city")
+            frame("crater")
+            repeat(15) { game.renderFrame(.05f) }
+            frame("crater-settled")
+            tap(65,32,"arena")
+            game.city(armed,Plan.sample(1),false)
+            game.render()
+            val input=Gdx.input.inputProcessor
+            input.touchDown(500,260,0,0)
+            game.renderFrame(.05f)
+            input.touchDragged(600,260,0)
+            repeat(6) { game.renderFrame(.05f) }
+            input.touchUp(600,260,0,0)
+            tap(1100,400,"city")
+            tap(1100,400,"city")
+            frame("wall")
+            tap(1040,550,"city")
+            repeat(15) { game.renderFrame(.05f) }
+            frame("breach")
             tap(65,32,"arena")
             tap(130,665,"garage")
             tap(980,560,"voxels")
