@@ -1,0 +1,16 @@
+plugins { id 'application'; id 'org.jetbrains.kotlin.jvm' }
+application { mainClass = 'fabrika.DesktopKt' }
+dependencies {
+    runtimeOnly 'com.badlogicgames.gdx:gdx-bullet-platform:1.13.1:natives-desktop'
+    implementation project(':game')
+    implementation "com.badlogicgames.gdx:gdx-backend-lwjgl3:$gdx"
+    runtimeOnly "com.badlogicgames.gdx:gdx-platform:$gdx:natives-desktop"
+}
+sourceSets.main.resources { srcDir '../../assets'; include '*.png' }
+
+tasks.register('smoke', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'fabrika.SmokeKt'
+    systemProperty 'user.home', layout.buildDirectory.dir('smoke').get().asFile.absolutePath
+}

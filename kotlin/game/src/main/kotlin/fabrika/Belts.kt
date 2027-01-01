@@ -1,0 +1,70 @@
+package fabrika
+
+import com.badlogic.gdx.Gdx
+import com.badlogic.gdx.graphics.*
+import com.badlogic.gdx.graphics.g2d.SpriteBatch
+import com.badlogic.gdx.graphics.glutils.PixmapTextureData
+import kotlin.math.*
+
+internal class Belts {
+    // Keep procedural pixels for context restoration on Android.
+    private val source=Pixmap(Gdx.files.internal("atlas.png"))
+    private val images=mutableListOf<Pixmap>()
+    private fun texture(p:Pixmap):Texture {
+        images+=p
+        return Texture(PixmapTextureData(p,p.format,false,false,true))
+    }
+    private fun build(curve:Boolean):Texture {
+        val out=Pixmap(305,305,Pixmap.Format.RGBA8888)
+        out.setBlending(Pixmap.Blending.None)
+        for(y in 0..304) for(x in 0..304) {
+            val u=304.5f-x
+            val v=304.5f-y
+            val r=if(curve) hypot(u,v) else v
+            val row=(313.5f-r).roundToInt()
+            val col=if(curve) (atan2(v,u)*610/PI).toInt() else x
+            if(row in 60..263) out.drawPixel(x,y,source.getPixel(317+col,4+row))
+        }
+        return texture(out)
+    }
+    private val straight=build(false)
+    private val bend=build(true)
+    private val rock:Texture
+    private val tint=listOf("FFFFFF","FFFFFF","6CFF9E","D594FF","FFD700","00FFFF","C0C0C0","ADD8E6","FF7F50","F0E68C","4682B4","D2B48C","DDA0DD","FA8072","AFEEEE","90EE90","FFD700","00FA9A","F0E68C","B0C4DE","FFA07A","40E0D0").map(Color::valueOf)
+    init {
+        source.dispose()
+        val pixels=Pixmap(14,11,Pixmap.Format.RGBA8888)
+        val colors=listOf("00000000","090C1E","262D4B","475379","7A8CB7","B7CAF0","F2F8FF").map { Color.rgba8888(Color.valueOf(it)) }
+        listOf(".....111111...","...116666541..","..16555554431.",".165555444331.",".1555444433321",
+            "15444444333321","14433334333221","13333323432221",".123322232221.","..1222222211..","...1111111...."
+        ).forEachIndexed { y,row -> row.forEachIndexed { x,c -> pixels.drawPixel(x,y,colors[c.digitToIntOrNull()?:0]) } }
+        rock=texture(pixels)
+    }
+    fun draw(batch:SpriteBatch,x:Int,y:Int,d:Int,curve:Int) {
+        batch.color=Color.WHITE
+        batch.draw(if(curve==0) straight else bend,x-48f,672f-y,48f,48f,96f,96f,1f,1f,-90f*d,
+            0,0,305,305,false,curve<0)
+    }
+    fun loads(batch:SpriteBatch,f:Factory,land:Int,phase:Float) {
+        for(i in land*50 until land*50+50) {
+            if(f.cargo[i]==0 || !Factory.rotary(f.kind[i])) continue
+            val t=if(f.waiting[i]) 1f else phase
+            val curve=f.curve(i)
+            val a=t*PI.toFloat()/2
+            val dx=if(curve==0) 96*t-48 else 48*(1-cos(a))
+            val dy=curve*48*(1-sin(a))
+            val p=Shape.rotate(Vec(dx,dy),90*f.dir[i])
+            val x=68+i%10*96+p.x
+            val y=592-i%50/10*96-p.y
+            batch.color=tint[f.material[i]]
+            batch.draw(rock,x-4,y,16f,13f)
+            batch.draw(rock,x-14,y-7,20f,16f)
+            batch.draw(rock,x,y-10,12f,10f)
+            if(f.cargo[i]>1) batch.draw(rock,x-12,y-13,11f,8f)
+        }
+    }
+    fun dispose() {
+        straight.dispose(); bend.dispose(); rock.dispose()
+        images.forEach { it.dispose() }
+    }
+}

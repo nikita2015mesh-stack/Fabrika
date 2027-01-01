@@ -1,5 +1,9 @@
 name: Android
-on: [push, workflow_dispatch]
+on:
+  push:
+    branches-ignore: [engine/kotlin-voxels]
+    tags: ['**']
+  workflow_dispatch:
 permissions:
   contents: read
 

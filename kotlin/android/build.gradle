@@ -1,0 +1,37 @@
+plugins { id 'com.android.application' }
+configurations { natives }
+android {
+    namespace = 'fabrika.mobile'
+    compileSdk = 36
+    defaultConfig {
+        applicationId = 'com.fabrika.mobile.kotlin'
+        minSdk = 31
+        targetSdk = 36
+        versionCode = 1
+        versionName = '0.1'
+    }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_21
+        targetCompatibility = JavaVersion.VERSION_21
+    }
+    sourceSets.main.assets.srcDir '../../assets'
+    sourceSets.main.jniLibs.srcDir 'build/generated/natives'
+}
+dependencies {
+    implementation project(':game')
+    implementation "com.badlogicgames.gdx:gdx-backend-android:$gdx"
+    ['arm64-v8a','armeabi-v7a','x86_64'].each { abi ->
+        natives "com.badlogicgames.gdx:gdx-bullet-platform:$gdx:natives-$abi"
+        natives "com.badlogicgames.gdx:gdx-platform:$gdx:natives-$abi"
+    }
+}
+def extract = tasks.register('extractNatives', Sync) {
+    into layout.buildDirectory.dir('generated/natives')
+    configurations.natives.files.each { jar ->
+        from(zipTree(jar)) {
+            include '*.so'
+            into jar.name.split('natives-')[1].replace('.jar','')
+        }
+    }
+}
+tasks.named('preBuild') { dependsOn extract }
