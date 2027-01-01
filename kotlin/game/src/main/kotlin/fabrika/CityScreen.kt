@@ -19,6 +19,7 @@ class CityScreen {
     private val padColor = Color.valueOf("17272fcc")
     private val ammoNames = listOf("БРОНЕБОЙНЫЙ","ПОДКАЛИБЕРНЫЙ","ОФ","ПТУР","НУРС","РАКЕТА","ПУЛЕМЕТ","КУМУЛЯТИВНЫЙ")
     private var background: CityBackdrop? = null
+    private var tracks: TrackMarks? = null
     private var session: CityMatch? = null
     private var physics:VehiclePhysics?=null
     private var link: CityNetwork? = null
@@ -52,6 +53,7 @@ class CityScreen {
 
     private fun enter(match: CityMatch) {
         session = match
+        tracks = TrackMarks(match.drivers)
         if(match.local==0) {
             val world=VehiclePhysics(true,match.streets)
             physics=world
@@ -80,6 +82,7 @@ class CityScreen {
         link?.close()
         link = null
         session = null
+        tracks = null
     }
 
     private fun exit(g: FactoryGame) {
@@ -266,7 +269,9 @@ class CityScreen {
         }
         val height = max(1f,(eye-self.p).length()*.46f)
         val scene = background ?: CityBackdrop().also { background = it }
-        scene.draw(batch,m.streets,eye,f,right,height)
+        val marks = checkNotNull(tracks)
+        marks.update()
+        scene.draw(batch,m.streets,marks,eye,f,right,height)
         if(seenImpact!=m.streets.revision) {
             seenImpact=m.streets.revision
             rubble.emit(m.streets.masonry.chips,m.streets.impact)

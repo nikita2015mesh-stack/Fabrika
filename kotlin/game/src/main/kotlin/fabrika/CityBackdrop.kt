@@ -14,12 +14,13 @@ internal class CityBackdrop {
     private var lastForward: CityPoint? = null
     private var lastMap:Streets?=null
     private var revision=-1
+    private var markRevision=-1
     private val ink = 0x0d1922
     private val haze = 0xa4b8be
     private val sky = IntArray(185) { mixVoxel(0x5c98bc,0xeedeb8,min(1f,it/70f)) }
 
-    fun draw(batch: SpriteBatch, streets:Streets, eye: CityPoint, forward: CityPoint, right: CityPoint, height: Float) {
-        if (lastMap!==streets || revision!=streets.revision || lastEye != eye || lastForward != forward) {
+    fun draw(batch: SpriteBatch, streets:Streets, marks:TrackMarks, eye: CityPoint, forward: CityPoint, right: CityPoint, height: Float) {
+        if (lastMap!==streets || revision!=streets.revision || markRevision!=marks.revision || lastEye != eye || lastForward != forward) {
             for (x in 0 until 280) {
                 val ray = forward + right*((x-140)/182f)
                 var z = .04f
@@ -68,7 +69,11 @@ internal class CityBackdrop {
                             val wx=eye.x+ray.x*dist
                             val wy=eye.y+ray.y*dist
                             if(streets.depth(wx,wy)>0) crater(streets,eye,ray,dist,height,z)
-                            else ground(wx,wy)
+                            else {
+                                val base=ground(wx,wy)
+                                val shade=marks.shade(wx,wy)
+                                if(shade>0f) mixVoxel(base,ink,shade) else base
+                            }
                         }
                     }
                     pixels.drawPixel(x,y,(color shl 8) or 255)
@@ -77,6 +82,7 @@ internal class CityBackdrop {
             texture.draw(pixels,0,0)
             lastMap=streets
             revision=streets.revision
+            markRevision=marks.revision
             lastEye = eye
             lastForward = forward
         }
