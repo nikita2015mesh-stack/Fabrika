@@ -123,7 +123,7 @@ class CityDriver(val plan: Plan, side: Int) {
             return
         }
         val amount = resolveDamage(plan,type,power,distance,relative)
-        if (amount > 0) wreck.strike(relative,offset)
+        if (amount > 0 && !wreck.strike(relative,offset)) return
         hit(amount)
     }
 }

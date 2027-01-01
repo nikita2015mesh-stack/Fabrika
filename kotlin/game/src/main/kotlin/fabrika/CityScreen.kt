@@ -9,6 +9,7 @@ import java.util.Locale
 import kotlin.math.*
 
 class CityScreen {
+    private val voxels=VoxelRenderer()
     private val ink = Color.valueOf("0d1922")
     private val panel = Color.valueOf("203447")
     private val gold = Color.valueOf("ffcc63")
@@ -59,6 +60,7 @@ class CityScreen {
     }
 
     private fun closeSession() {
+        voxels.dispose()
         link?.close()
         link = null
         session = null
@@ -70,6 +72,7 @@ class CityScreen {
     }
 
     fun dropTexture() {
+        voxels.dispose()
         background?.dispose()
         background = null
     }
@@ -181,8 +184,7 @@ class CityScreen {
         text(if (m.self.life>0) "ПОБЕДА" else "ПОРАЖЕНИЕ",600,54,25,gold)
         text((if (inspectEnemy) "ПРОТИВНИК / " else "ВАШ ТАНК / ")+d.plan.name,600,112,18)
         for (x in 48..1160 step 32) for (y in 154..540 step 32) box(x,y,3,3,panel)
-        tank(d.plan,168,100,864,486,inspectAngle,.42f,enemy=inspectEnemy,turret=d.aim-d.hull,
-            damage=d.wreck,zoom=1.42f,aux=d.aux-d.hull+.0001f)
+        voxels.cityTank(g,d,inspectEnemy,600,339,840,inspectAngle,.42f)
         text(d.wreck.status+"  /  HP "+d.life+"  /  ПРОБОИН "+d.wreck.count,600,562,16,mint)
         text("ВЕДИ ПАЛЬЦЕМ ДЛЯ ПОВОРОТА",600,604,13)
         btn(28,637,365,65,"< АРЕНА") { exit(g) }
@@ -202,11 +204,9 @@ class CityScreen {
     }
 
     private fun drawDriver(g: FactoryGame, d: CityDriver, enemy: Boolean, x: Int, y: Int, size: Int) = with(g) {
-        fun q(angle: Float) = round(wrapAngle(angle)*36)/36
         val angle = d.hull-look-CITY_PI/2
         box(x-size/4,y+size/12,size/2,size/14,shadow)
-        tank(d.plan,x-size/2,y-size*9/32,size,size*9/16,q(angle),if (enemy) .17f else .43f,
-            enemy=enemy,turret=q(d.aim-d.hull),damage=d.wreck,zoom=1.48f,aux=q(d.aux-d.hull)+.0001f)
+        voxels.cityTank(g,d,enemy,x,y,size,angle,if(enemy) .17f else .43f)
         if (d.wreck.effect>0 && d.wreck.count>0) {
             val hit = d.wreck.impacts[d.wreck.count-1]
             val t = 1-d.wreck.effect/.65f

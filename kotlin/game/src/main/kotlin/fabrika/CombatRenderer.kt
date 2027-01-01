@@ -20,14 +20,14 @@ fun disposeTanks() {
 fun tankHit(x: Int, y: Int) = lastModel?.hit(x,y) ?: 0
 
 fun FactoryGame.tank(plan: Plan, x: Int, y: Int, w: Int, h: Int, yaw: Float, pitch: Float,
-                     enemy: Boolean = false, turret: Float = 0f, damage: CombatDamage? = null,
+                     enemy: Boolean = false, turret: Float = 0f,
                      selected: Int = 0, zoom: Float = 1f, aux: Float = 0f, mode: Int = 0, build: Boolean = false) {
     if (w <= 0 || h <= 0) return
     val slot = if (enemy) 1 else 0
     val model = models[slot] ?: CombatRenderer().also { models[slot] = it }
     lastModel = model
     val key = ModelKey(plan,plan.parts.hashCode(),yaw,pitch,zoom*1.42f,enemy,turret,aux,selected,
-        damage,damage?.count ?: 0,mode,build,if (build) plan.paid.keys.hashCode() else 0)
+        mode,build,if (build) plan.paid.keys.hashCode() else 0)
     if (key != model.key) {
         // A pending sprite in the same batch can still reference the old texture.
         batch.flush()
@@ -43,7 +43,7 @@ fun FactoryGame.tank(plan: Plan, x: Int, y: Int, w: Int, h: Int, yaw: Float, pit
 
 private data class ModelKey(
     val plan: Plan, val revision: Int, val yaw: Float, val pitch: Float, val scale: Float, val enemy: Boolean,
-    val main: Float, val aux: Float, val selected: Int, val damage: CombatDamage?, val count: Int,
+    val main: Float, val aux: Float, val selected: Int,
     val mode: Int, val build: Boolean, val paid: Int
 )
 
@@ -74,8 +74,7 @@ private class CombatRenderer {
     fun update(next: ModelKey) {
         val plan = next.plan
         val prev = key
-        if (next.damage != null) baked = next.damage.cells
-        else if (prev == null || prev.damage != null || prev.plan !== plan || prev.revision != next.revision ||
+        if (prev == null || prev.plan !== plan || prev.revision != next.revision ||
             prev.selected != next.selected || prev.enemy != next.enemy)
             baked = plan.parts.associate { it.id to bakeVoxels(it,false,next.enemy,next.selected) }
         key = next
@@ -106,7 +105,6 @@ private class CombatRenderer {
             }
             val cr = cos(angle)
             val sr = sin(angle)
-            val tint = next.enemy && p.paint.color == 0 && next.damage != null
             for (cell in baked[p.id] ?: continue) {
                 if (cell.hidden) continue
                 val dx = cell.p.x-root.x
@@ -119,13 +117,9 @@ private class CombatRenderer {
                 val v = (72+(forward*up-(vz-22)*flat)*next.scale).toInt()
                 val d = forward*flat+vz*up
                 val r = max(1,ceil(cell.step*next.scale*.72f).toInt())
-                var rgb = cell.color
-                if (tint && !cell.burnt) {
-                    val g = (rgb shr 8) and 255
-                    rgb = (min(255,(1.35f*g).toInt()) shl 16) or ((.54f*g).toInt() shl 8) or (.72f*(rgb and 255)).toInt()
-                }
-                val top = if (next.damage == null) mixVoxel(rgb,0xffffff,.09f) else rgb
-                val side = if (next.damage == null) mixVoxel(rgb,0x0f171f,.09f) else rgb
+                val rgb = cell.color
+                val top = mixVoxel(rgb,0xffffff,.09f)
+                val side = mixVoxel(rgb,0x0f171f,.09f)
                 for (j in max(0,v-r) until min(HEIGHT,v+r)) {
                     for (i in max(0,u-r) until min(WIDTH,u+r)) {
                         val index = j*WIDTH+i

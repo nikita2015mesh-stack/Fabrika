@@ -86,7 +86,8 @@ class Factory {
     }
 
     fun build(i: Int, tool: Int, direction: Int = 0): String {
-        require(i in 0 until open * AREA && tool in names.indices && direction in 0..3)
+        if (i !in 0 until open * AREA) return "УЧАСТОК ЗАКРЫТ"
+        require(tool in names.indices && direction in 0..3)
         val old = kind[i]
         when {
             (tool == 1 || tool == 8) && deposit[i] == 0 -> return "БУР СТАВЬ НА РУДУ"

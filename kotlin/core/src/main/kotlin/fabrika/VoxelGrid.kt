@@ -30,6 +30,47 @@ class VoxelGrid(val part: Int, val start: IntArray, val size: IntArray) {
         revision++
     }
 
+    var scorchCount = 0
+        private set
+
+    fun clear() {
+        if (count==0) return
+        cells.fill(0)
+        count=0
+        revision++
+    }
+
+    // Local shell damage uses the same drawing units as saved plans and LAN impacts.
+    fun damage(center:CombatPoint) {
+        val origin=floatArrayOf(center.x,center.y,center.z)
+        val lo=IntArray(3) { max(0,floor((origin[it]-24)/3).toInt()-start[it]) }
+        val hi=IntArray(3) { min(size[it]-1,floor((origin[it]+24)/3).toInt()-start[it]) }
+        for(z in lo[2]..hi[2]) for(y in lo[1]..hi[1]) for(x in lo[0]..hi[0]) {
+            if(get(x,y,z)==0) continue
+            val px=(x+start[0])*3+1.5f
+            val py=(y+start[1])*3+1.5f
+            val pz=(z+start[2])*3+1.5f
+            val dx=px-center.x
+            val dy=py-center.y
+            val dz=pz-center.z
+            val distance=dx*dx+dy*dy+dz*dz
+            val rough=abs(px*13+py*7+pz*5).toInt()%5*13
+            if(distance < 212+rough) {
+                cells[index(x,y,z)]=0
+                count--
+                revision++
+            } else if(distance < 360+rough) {
+                val rgb=when {
+                    distance < 283+rough -> if(rough<25) 0x101317 else 0x2e2724
+                    rough>38 -> 0xa97340
+                    else -> 0x484941
+                }
+                fill(x,y,z,rgb)
+                scorchCount++
+            }
+        }
+    }
+
     fun crater(x: Int, y: Int, z: Int, radius: Int): Int {
         val before = count
         for (c in max(0,z-radius)..min(size[2]-1,z+radius))

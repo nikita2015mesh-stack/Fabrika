@@ -19,7 +19,24 @@ internal fun Studio.hullDown(p:Vector2) {
 internal fun Studio.hullScreen(dt:Float) {
     val demo=lesson>=0
     if(demo) lesson+=dt
-    val shown=if(demo) hull.moveCorner(step,1,hull.outline(step)[1]+Vec(-10,-5)*sin(lesson*2)) else hull
+    val shown=if(demo) {
+        val example=Hull()
+        val t=((lesson%4f-.6f)/1.7f).coerceIn(0f,1f)
+        val a=example.outline(step)[1]
+        val target=when(step) {
+            0 -> Vec(38,-21)
+            1 -> Vec(32,-14)
+            2,3 -> Vec(19,-9)
+            else -> Vec(40,-30)
+        }
+        example.moveCorner(step,1,a+(target-a)*(t*t*(3-2*t)))
+    } else hull
+    if(previewSource!=(shown to step)) {
+        previewSource=shown to step
+        previewPlan=shown.build(step)
+        val active=previewPlan.parts.last().k
+        for(part in previewPlan.parts) part.paint.color=if(part.k==active) 3 else 2
+    }
     fun complete(d:Plan) {
         d.name="ПРОЕКТ "+(shop.plans.size+1)
         shop.add(d)
@@ -32,12 +49,17 @@ internal fun Studio.hullScreen(dt:Float) {
     g.text("${step+1}/5  "+titles[step],600,82,18,gold)
     g.btn(935,54,240,58,if(demo) "ЗАКРЫТЬ" else "? ПОМОЩЬ") { lesson=if(demo) -1f else 0f }
     g.box(20,130,640,440,slate)
+    for(x in 35..645 step 20) for(y in 150..560 step 20) g.box(x,y,2,2,steel)
+    g.text(if(demo) "ПОКАЗ / ПРИМЕР" else "КОНТУР",340,159,14,mint)
+    g.text("СБОРКА",925,159,14,gold)
+    g.text("ВЕДИ ДЛЯ ПОВОРОТА",925,493,13,mint)
     val pts=shown.outline(step).map { center+it*ratio }
     pts.forEachIndexed { i,v ->
         line(v,pts[(i+1)%4],mint,5)
+        if(demo && i==1) g.box(v.x.toInt()-22,v.y.toInt()-22,44,44,mint)
         if(step !in 1..3 || i<2) g.box(v.x.toInt()-12,v.y.toInt()-12,24,24,gold)
     }
-    g.tank(shown.build(step),675,185,500,304,yaw,pitch)
+    g.tank(previewPlan,675,185,500,304,yaw,pitch)
     g.text("${shown.l*2} X ${shown.w*2} X ${shown.h}",930,525,16,mint)
     g.text(listOf("ПОТЯНИ УГОЛ ДЛЯ НАСТРОЙКИ ДНИЩА","ДВИГАЙ ВЕРХНИЙ УГОЛ БОРТА","СДВИНЬ ВЕРХНИЙ УГОЛ ЛБА К ЦЕНТРУ","ИЗМЕНИ ШИРИНУ КОРМЫ","ПОТЯНИ ЗА КРАЙ ДЛЯ СВЕСА КРЫШИ")[step],600,605,15)
     if(demo) {
@@ -111,4 +133,22 @@ internal fun Studio.sketch() {
     if(polyline) g.btn(275,650,255,62,"ШАГ НАЗАД") { if(stroke.isNotEmpty()) stroke.removeAt(stroke.lastIndex) }
     g.btn(535,650,300,62,"ФИГУРЫ") { list("templates") }
     g.btn(840,650,335,62,"ОЧИСТИТЬ") { stroke.clear(); note="" }
+}
+
+internal fun Studio.templates() {
+    g.text("ВЫБЕРИ ФИГУРУ",600,74,19,gold)
+    Templates.all.forEachIndexed { index,(name,path) ->
+        val x=22+index%6*193
+        val y=111+index/6*129
+        g.btn(x,y,191,125,"") { stencil=index; stroke.clear(); screen="sketch" }
+        val ink=if(stencil==index) gold else mint
+        fun point(i:Int)=Vec(x+55,y+12)+path[i%path.size]*Vec(78,66)
+        for(i in path.indices) {
+            if(name!="ЛИНИЯ" || i<path.lastIndex) line(point(i),point(i+1),ink)
+            if(name=="ЛИНИЯ") g.box(point(i).x.toInt()-4,point(i).y.toInt()-4,8,8,ink)
+        }
+        g.text(name,x+94,y+101,min(12,178/name.length),ink)
+    }
+    g.btn(22,644,450,62,"НАЗАД") { screen="sketch" }
+    g.btn(724,644,450,62,"ОТ РУКИ") { stencil=-1; stroke.clear(); screen="sketch" }
 }

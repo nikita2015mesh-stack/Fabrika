@@ -1,0 +1,133 @@
+package fabrika
+
+import com.badlogic.gdx.*
+import com.badlogic.gdx.graphics.*
+import com.badlogic.gdx.graphics.glutils.ShaderProgram
+import com.badlogic.gdx.math.Matrix4
+import com.badlogic.gdx.math.Vector3
+import com.badlogic.gdx.utils.FloatArray as Vertices
+
+/** A module keeps its mesh across frames until a voxel changes. */
+internal class VoxelRenderer {
+    private var shader:ShaderProgram?=null
+    private val meshes=mutableMapOf<VoxelGrid,Pair<Int,Mesh?>>()
+    private val projection=Matrix4()
+    private val pose=Matrix4()
+    private val partMatrix=Matrix4()
+    private val transforms=mutableMapOf<Plan,List<Mount>>()
+    private data class Mount(val part:Part,val pivot:Part?,val primary:Boolean,val rear:Boolean)
+
+    private fun program():ShaderProgram {
+        val version=if(Gdx.app.type==Application.ApplicationType.Android) "#version 300 es\nprecision highp float;\n" else "#version 150\n"
+        return ShaderProgram(version+"""
+            in vec3 a_position;
+            in vec3 a_color;
+            uniform mat4 u_mvp;
+            uniform vec3 u_tint;
+            out vec3 tint;
+            void main() {
+                tint = a_color * u_tint;
+                gl_Position = u_mvp * vec4(a_position,1.0);
+            }
+        """,version+"""
+            in vec3 tint;
+            out vec4 pixel;
+            void main() { pixel=vec4(tint,1.0); }
+        """).also { check(it.isCompiled) { it.log } }
+    }
+
+    private fun geometry(module:VoxelGrid):Mesh? {
+        val previous=meshes[module]
+        if(previous?.first==module.revision) return previous.second
+        previous?.second?.dispose()
+        val data=Vertices()
+        module.mesh { corner,axis,side,w,h,rgb ->
+            val u=(axis+1)%3
+            val v=(axis+2)%3
+            val shade=when(axis) { 2 -> if(side>0) 1.24f else .5f; 1 -> .95f; else -> .76f }
+            for(i in intArrayOf(0,1,2,2,3,0)) {
+                for(a in 0..2) {
+                    val offset=when { a==u && i in 1..2 -> w; a==v && i>=2 -> h; else -> 0 }
+                    data.add((corner[a]+offset)*CELL_METRES)
+                }
+                data.add((rgb shr 16 and 255)*shade/255,(rgb shr 8 and 255)*shade/255,(rgb and 255)*shade/255)
+            }
+        }
+        val mesh=if(data.size==0) null else Mesh(true,data.size/6,0,VertexAttribute.Position(),
+            VertexAttribute(VertexAttributes.Usage.ColorUnpacked,3,"a_color")).setVertices(data.items,0,data.size)
+        meshes[module]=module.revision to mesh
+        return mesh
+    }
+
+
+    fun begin(g:FactoryGame) {
+        g.batch.end()
+        Gdx.gl.glEnable(GL20.GL_DEPTH_TEST)
+        Gdx.gl.glDepthMask(true)
+        Gdx.gl.glClear(GL20.GL_DEPTH_BUFFER_BIT)
+        val active=shader ?: program().also { shader=it }
+        active.bind()
+        active.setUniformf("u_tint",1f,1f,1f)
+    }
+
+    fun end(g:FactoryGame) {
+        Gdx.gl.glDisable(GL20.GL_DEPTH_TEST)
+        g.batch.begin()
+    }
+
+    fun model(hull:VoxelHull,mvp:Matrix4) {
+        val active=checkNotNull(shader)
+        active.setUniformMatrix("u_mvp",mvp)
+        for(part in hull.modules) geometry(part)?.render(active,GL20.GL_TRIANGLES)
+    }
+
+    private fun mounts(plan:Plan):List<Mount> {
+        val main=plan.parts.filter { it.k==Kind.Башня }.maxByOrNull { it.x }
+        return plan.parts.map { part ->
+            var root=part
+            for(i in 0 until plan.parts.size) {
+                if(root.k==Kind.Башня) break
+                root=plan.find(root.parent) ?: break
+            }
+            Mount(part,root.takeIf { it.k==Kind.Башня },root===main,
+                plan.parts.any { it.gun && it.parent==root.id && it.angle==180 })
+        }
+    }
+
+    fun cityTank(g:FactoryGame,d:CityDriver,enemy:Boolean,x:Int,y:Int,size:Int,yaw:Float,pitch:Float) {
+        begin(g)
+        val active=checkNotNull(shader)
+        // Plan coordinates use three drawing units per 12.5 cm cell.
+        val unit=CELL_METRES/3f
+        val scale=size*1.48f/(256*unit)
+        projection.setToOrtho2D(0f,0f,1200f,720f,-5000f,5000f)
+        pose.set(projection).translate(x.toFloat(),720f-y,0f).scale(scale,scale,-scale)
+            .rotateRad(Vector3.X,-CITY_PI/2-pitch).rotateRad(Vector3.Z,yaw)
+            .translate(0f,0f,-22f*unit)
+        val attachments=transforms.getOrPut(d.plan) { mounts(d.plan) }
+        for((i,grid) in d.wreck.hull.modules.withIndex()) {
+            val mesh=geometry(grid) ?: continue
+            val mount=attachments[i]
+            val pivot=mount.pivot
+            partMatrix.set(pose)
+            if(pivot!=null) {
+                val angle=if(mount.primary) d.aim-d.hull else d.aux-d.hull-(if(mount.rear) CITY_PI else 0f)
+                partMatrix.translate(pivot.x*unit,pivot.y*unit,0f).rotateRad(Vector3.Z,angle)
+                    .translate(-pivot.x*unit,-pivot.y*unit,0f)
+            }
+            if(enemy && mount.part.paint.color==0) active.setUniformf("u_tint",1.75f,.5f,.64f)
+            else active.setUniformf("u_tint",1f,1f,1f)
+            active.setUniformMatrix("u_mvp",partMatrix)
+            mesh.render(active,GL20.GL_TRIANGLES)
+        }
+        end(g)
+    }
+
+    fun dispose() {
+        for(pair in meshes.values) pair.second?.dispose()
+        meshes.clear()
+        transforms.clear()
+        shader?.dispose()
+        shader=null
+    }
+}

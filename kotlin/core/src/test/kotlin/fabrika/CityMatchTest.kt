@@ -86,7 +86,7 @@ class CityMatchTest {
                     assertEquals(a.life,b.life)
                     assertTrue(a.wreck.count>0)
                     assertEquals(a.wreck.count,b.wreck.count)
-                    assertEquals(a.wreck.cells.mapValues { it.value.size },b.wreck.cells.mapValues { it.value.size })
+                    assertEquals(a.wreck.hull.modules.map { it.count },b.wreck.hull.modules.map { it.count })
                 }
             }
         }

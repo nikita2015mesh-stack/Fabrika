@@ -50,6 +50,8 @@ internal class Studio(val g: FactoryGame) {
     var hull = Hull()
     var step = 0
     var lesson = -1f
+    var previewSource:Pair<Hull,Int>?=null
+    var previewPlan=Plan()
     var stencil = -1
     var kind = Kind.Днище
     var redraw = false
@@ -177,6 +179,7 @@ internal class Studio(val g: FactoryGame) {
             "bench" -> bench()
             "hull" -> hullScreen(dt)
             "sketch" -> sketch()
+            "templates" -> templates()
             "estimate" -> {
                 text("ДО                      ПОСЛЕ",600,80,19,gold)
                 val before = Balance.stats(shop.current)
@@ -225,10 +228,6 @@ internal class Studio(val g: FactoryGame) {
                 pick?.let { fields(it).forEachIndexed { i,f ->
                     item(f.label+"   "+f.value) { property = i; this@Studio.screen = "design" }
                 } }
-            }
-            "templates" -> {
-                item("ОТ РУКИ") { stencil = -1; this@Studio.screen = "sketch"; stroke.clear() }
-                Templates.all.forEachIndexed { i,t -> item(t.first) { stencil=i; this@Studio.screen="sketch"; stroke.clear() } }
             }
             "add" -> {
                 families.forEachIndexed { i,s -> btn(16+i*195,65,194,61,s) { category = i; page = 0 } }

@@ -93,18 +93,28 @@ class CombatTest {
             assertEquals(damage.engine,peer.engine)
             assertEquals(damage.wheels,peer.wheels)
             assertArrayEquals(damage.impacts,peer.impacts)
-            assertEquals(damage.cells.mapValues { it.value.size },peer.cells.mapValues { it.value.size })
+            assertEquals(damage.hull.modules.map { it.count },peer.hull.modules.map { it.count })
         }
+    }
+
+    @Test fun perforationDoesNotDamageEmptySpace() {
+        val d=CityDriver(Plan.sample(1),0)
+        repeat(8) { d.wreck.strike(0f,0f) }
+        assertFalse(d.wreck.strike(0f,0f))
+        val before=d.life
+        d.impact(0,30,1f,0f,0f)
+        assertEquals(before,d.life)
+        assertTrue(d.wreck.strike(0f,22f))
     }
 
     @Test fun impactLimitAndTurretProtection() {
         val plan = Plan.sample(1)
         val wreck = CombatDamage(plan)
         val turret = plan.parts.first { it.k == Kind.Башня }
-        val count = wreck.cells.getValue(turret.id).size
-        repeat(12) { wreck.strike(0f,0f) }
+        val count = wreck.hull.modules.first { it.part==turret.id }.count
+        repeat(12) { wreck.strike(0f,if(it%2==0) -14f else 14f) }
         assertEquals(8,wreck.count)
-        assertEquals(count,wreck.cells.getValue(turret.id).size)
-        assertTrue(wreck.cells.values.any { list -> list.any { it.burnt } })
+        assertEquals(count,wreck.hull.modules.first { it.part==turret.id }.count)
+        assertTrue(wreck.hull.modules.any { it.scorchCount>0 })
     }
 }

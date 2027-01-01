@@ -108,7 +108,8 @@ fun bakeVoxels(p: Part, battle: Boolean, enemy: Boolean = false, highlight: Int 
 }
 
 class CombatDamage(private val plan: Plan) {
-    val cells = plan.parts.associate { it.id to bakeVoxels(it,true) }
+    val hull = VoxelHull(plan)
+    private val targets = plan.parts.zip(hull.modules).filter { (p,_) -> p.k!=Kind.Башня && !p.gun }
     val impacts = Array(8) { CombatPoint(0f,0f,0f) }
     var count = 0
         private set
@@ -130,60 +131,40 @@ class CombatDamage(private val plan: Plan) {
         else -> "БЕЗ ПОВРЕЖДЕНИЙ"
     }
 
-    fun strike(direction: Float, offset: Float) {
-        if (count >= impacts.size) return
+    fun strike(direction: Float, offset: Float):Boolean {
         val fx = cos(direction)
         val fy = sin(direction)
-        var best = Float.MAX_VALUE
-        var center: CombatPoint? = null
-        for (p in plan.parts) {
-            if (p.gun || p.k == Kind.Башня || p.z > 26) continue
-            for (cell in cells.getValue(p.id)) {
-                val v = cell.p
-                val across = v.y*fx-v.x*fy-offset
-                val high = v.z-13
-                val score = v.x*fx+v.y*fy+.6f*across*across+.24f*high*high
-                if (score < best) {
-                    center = v
-                    best = score
-                }
-            }
+        // Trace a horizontal ray in the tank's local coordinate system.
+        val dir=floatArrayOf(fx,fy,0f)
+        val side=offset*CELL_METRES/3f
+        val z=13f
+        val origin=floatArrayOf(-25*fx-side*fy,-25*fy+side*fx,z*CELL_METRES/3f)
+        var hit:VoxelHit?=null
+        for((part,grid) in targets) {
+            if(part.z>26) continue
+            val next=grid.cast(origin,dir,hit?.distance ?: 50f) ?: continue
+            hit=next
         }
-        center?.let { carve(it) }
+        if(hit!=null) {
+            val base=hit.module.start
+            carve(CombatPoint((base[0]+hit.x)*3+1.5f,(base[1]+hit.y)*3+1.5f,(base[2]+hit.z)*3+1.5f))
+            return true
+        }
+        return false
     }
 
     fun carve(center: CombatPoint) {
         if (count >= impacts.size) return
         impacts[count++] = center
         effect = .65f
-        for (p in plan.parts) {
-            if (p.k == Kind.Башня || p.gun) continue
-            val list = cells.getValue(p.id)
-            val before = list.size
-            var write = 0
-            for (i in 0 until before) {
-                val cell = list[i]
-                val v = cell.p
-                val dx = v.x-center.x
-                val dy = v.y-center.y
-                val dz = v.z-center.z
-                val d = dx*dx+dy*dy+dz*dz
-                val rough = (abs(v.x*13+v.y*7+v.z*5).toInt()%5)*13
-                if (d < 212+rough) continue
-                if (d < 495+rough) cell.hidden = false
-                if (d < 360+rough) {
-                    cell.burnt = true
-                    cell.color = if (d < 283+rough) {
-                        if (rough < 25) 0x101317 else 0x2e2724
-                    } else if (rough > 38) 0xa97340 else 0x484941
-                }
-                list[write++] = cell
-            }
-            if (write == before) continue
-            list.subList(write,before).clear()
-            if (p.k == Kind.Лента && before-write >= max(3,before/14)) tracks = tracks or (if (p.y < 0) 1 else 2)
-            if (p.wheel && write < before*.6f) { list.clear(); wheels++ }
-            if (p.k == Kind.Мотор && write < before*.85f) engine = true
+        for ((p,grid) in targets) {
+            val before=grid.count
+            grid.damage(center)
+            if(before==grid.count) continue
+            if(p.k==Kind.Лента && before-grid.count>=max(3,before/14))
+                tracks=tracks or if(p.y<0) 1 else 2
+            if(p.wheel && grid.count<before*.6f) { grid.clear(); wheels++ }
+            if(p.k==Kind.Мотор && grid.count<before*.85f) engine=true
         }
     }
 
