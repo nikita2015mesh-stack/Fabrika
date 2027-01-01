@@ -31,8 +31,10 @@ class VoxelLab {
         camera.update()
         for(i in 0..1) {
             matrix.setToTranslation(x[i],0f,0f).rotate(Vector3.Z,180f*i)
+            renderer.update(models[i],matrix,dt)
             renderer.model(models[i],mvp.set(camera.combined).mul(matrix))
         }
+        for(model in models) renderer.fragments(model,camera.combined)
         renderer.end(g)
         g.btn(15,15,200,64,"< ЦЕХ") { g.garage() }
         g.text("ПОЛИГОН / ВОКСЕЛЬ 12.5 СМ",600,48,18,Color.GOLD)

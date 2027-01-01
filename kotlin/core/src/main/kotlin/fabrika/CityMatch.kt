@@ -97,10 +97,18 @@ class CityDriver(val plan: Plan, side: Int) {
     var life = maxLife
     private val guns = plan.parts.filter { it.gun }
     val damage = (17 + (guns.maxByOrNull { it.x }?.bore ?: 0)/8).coerceIn(20,42)
-    val extra = (min(plan.parts.count { it.k == Kind.Башня }, guns.size) - 1).coerceIn(0,3)
+    private val primary = guns.maxByOrNull { it.x }
+    val canFire get() = primary?.let { wreck.usable(it) } == true
+    fun canFire(ammo:Int) = when {
+        ammo==6 && plan.parts.any { it.k==Kind.Пулемет } -> machineGun
+        ammo in 4..5 && plan.parts.any { it.k==Kind.Ракетница } -> rockets
+        else -> canFire
+    }
+    val extra get() = guns.filter { it!==primary && wreck.usable(it) }
+        .mapNotNull { wreck.pivot(it) }.distinct().count { it!==wreck.main && !wreck.jammed(it) }.coerceAtMost(3)
     val limit = (Balance.speed(plan)*.55f).coerceIn(2.4f,5.6f)
-    val machineGun = plan.parts.any { it.k == Kind.Пулемет }
-    val rockets = plan.parts.any { it.k == Kind.Ракетница }
+    val machineGun get() = plan.parts.any { it.k == Kind.Пулемет && wreck.usable(it) }
+    val rockets get() = plan.parts.any { it.k == Kind.Ракетница && wreck.usable(it) }
 
     fun hit(amount: Int) {
         if (life <= 0) return
@@ -123,7 +131,10 @@ class CityDriver(val plan: Plan, side: Int) {
             return
         }
         val amount = resolveDamage(plan,type,power,distance,relative)
-        if (amount > 0 && !wreck.strike(relative,offset)) return
+        val high = type==3 || type==7
+        val height = if(high) primary?.let { it.z+it.h*.5f } ?: 13f else 13f
+        if (amount > 0 && !wreck.strike(relative,offset,height,aim-hull,aux-hull) &&
+            (height==13f || !wreck.strike(relative,offset,13f,aim-hull,aux-hull))) return
         hit(amount)
     }
 }
@@ -214,7 +225,8 @@ class CityMatch(a: Plan, b: Plan, val bot: Boolean = true, val local: Int = 0) {
             }
             move(CityPoint(d.x+step.x,d.y))
             move(CityPoint(d.x,d.y+step.y))
-            d.aim = turn(d.aim,input.aim,dt*2.7f)
+            d.aim = if(d.wreck.jammed(d.wreck.main)) wrapAngle(d.hull+d.wreck.rotation(d.wreck.main,0f,0f))
+                else turn(d.aim,input.aim,dt*2.7f)
             d.aux = turn(d.aux,bearing,dt*1.45f)
             d.reload -= dt
             d.small -= dt
@@ -235,7 +247,7 @@ class CityMatch(a: Plan, b: Plan, val bot: Boolean = true, val local: Int = 0) {
 
             val ammo = input.ammo
             val aimed = visible && abs(wrapAngle(bearing-d.aim)) < atan2(.94f,distance)
-            if (input.fire && d.reload <= 0 && d.missileTime <= 0) {
+            if (input.fire && d.canFire(ammo) && d.reload <= 0 && d.missileTime <= 0) {
                 d.reload = if (ai) 3.4f else when (ammo) {
                     3 -> 5f
                     4 -> 2.8f

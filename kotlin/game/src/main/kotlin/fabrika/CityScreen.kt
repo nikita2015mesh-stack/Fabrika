@@ -131,6 +131,7 @@ class CityScreen {
         if (g.fingers.isEmpty()) waitForRelease = false
         controls(g,m,dt)
         if (m.bot) m.simulate(dt) else link?.tick(dt)
+        for(d in m.drivers) voxels.update(d.wreck.hull,voxels.world(d),dt)
         if (m.over) inspect(g,m) else battle(g,m)
         badge(g,m.other)
     }

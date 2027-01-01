@@ -3,6 +3,41 @@ package fabrika
 import com.badlogic.gdx.*
 import com.badlogic.gdx.backends.lwjgl3.*
 import com.badlogic.gdx.graphics.*
+import com.badlogic.gdx.math.Matrix4
+import com.badlogic.gdx.math.Vector3
+
+private fun checkDebris() {
+    val hull=VoxelHull(Plan.sample(1))
+    val barrel=hull.modules.last()
+    val before=barrel.count
+    for(y in 0 until barrel.size[1]) for(z in 0 until barrel.size[2])
+        barrel.crater(barrel.size[0]/2,y,z,0)
+    val removed=before-barrel.count
+    check(removed>0)
+    hull.separate(barrel)
+    check(barrel.count>0 && barrel.count+hull.fragments.single().grid.count+removed==before)
+    var freed=0
+    val simulation=Debris { freed++ }
+    try {
+        simulation.spawn(hull,Matrix4())
+        fun height():Float {
+            var z=Float.NaN
+            simulation.draw { grid,m ->
+                fun center(i:Int)=(grid.start[i]+grid.size[i]*.5f)*CELL_METRES
+                val c=Vector3(center(0),center(1),center(2))
+                z=c.mul(m).z
+            }
+            return z
+        }
+        val initial=height()
+        repeat(12) { simulation.step(1f/60) }
+        check(height()>initial)
+        repeat(240) { simulation.step(1f/60) }
+        check(height() in .01f..initial)
+        repeat(130) { simulation.step(1f/60) }
+        check(freed==1)
+    } finally { simulation.dispose() }
+}
 
 fun main() {
     val config=Lwjgl3ApplicationConfiguration().apply {
@@ -15,6 +50,7 @@ fun main() {
     Lwjgl3Application(object:ApplicationAdapter() {
         private val game=FactoryGame("test-world")
         override fun create() {
+            checkDebris()
             Gdx.app.getPreferences("test-world").apply { clear(); flush() }
             game.create()
         }

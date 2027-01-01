@@ -33,6 +33,13 @@ class VoxelGrid(val part: Int, val start: IntArray, val size: IntArray) {
     var scorchCount = 0
         private set
 
+    internal fun copyInto(other:VoxelGrid) {
+        cells.copyInto(other.cells)
+        palette.copyInto(other.palette)
+        other.colors=colors
+        other.count=count
+    }
+
     fun clear() {
         if (count==0) return
         cells.fill(0)
@@ -68,6 +75,66 @@ class VoxelGrid(val part: Int, val start: IntArray, val size: IntArray) {
                 fill(x,y,z,rgb)
                 scorchCount++
             }
+        }
+    }
+
+    // Keep the component nearest the attachment point (the breech for a barrel).
+    fun split(anchor: CombatPoint, emit: (VoxelGrid) -> Unit) {
+        if (count < 2) return
+        val visited = BooleanArray(cells.size)
+        val queue = IntArray(count)
+        val row = size[0]
+        val layer = row * size[1]
+        var root = -1
+        var nearest = Float.MAX_VALUE
+        for (i in cells.indices) if (cells[i].toInt()!=0) {
+            val x = (start[0]+i%row)*3+1.5f-anchor.x
+            val y = (start[1]+i%layer/row)*3+1.5f-anchor.y
+            val z = (start[2]+i/layer)*3+1.5f-anchor.z
+            val distance = x*x+y*y+z*z
+            if (distance < nearest) { nearest=distance; root=i }
+        }
+        fun flood(seed:Int):Int {
+            var tail=0
+            fun add(i:Int) {
+                if (!visited[i] && cells[i].toInt()!=0) {
+                    visited[i]=true
+                    queue[tail++]=i
+                }
+            }
+            add(seed)
+            var head=0
+            while (head<tail) {
+                val i=queue[head++]
+                if(i%row>0) add(i-1)
+                if(i%row<row-1) add(i+1)
+                if(i%layer>=row) add(i-row)
+                if(i%layer<layer-row) add(i+row)
+                if(i>=layer) add(i-layer)
+                if(i<cells.size-layer) add(i+layer)
+            }
+            return tail
+        }
+        if (flood(root)==count) return
+        for (seed in cells.indices) {
+            if (visited[seed] || cells[seed].toInt()==0) continue
+            val n=flood(seed)
+            val lo=size.copyOf()
+            val hi=IntArray(3)
+            for(j in 0 until n) {
+                val i=queue[j]
+                val p=intArrayOf(i%row,i%layer/row,i/layer)
+                for(a in 0..2) { lo[a]=min(lo[a],p[a]); hi[a]=max(hi[a],p[a]) }
+            }
+            val chunk=VoxelGrid(part,IntArray(3){start[it]+lo[it]},IntArray(3){hi[it]-lo[it]+1})
+            for(j in 0 until n) {
+                val i=queue[j]
+                chunk.fill(i%row-lo[0],i%layer/row-lo[1],i/layer-lo[2],palette[cells[i].toInt() and 255])
+                cells[i]=0
+            }
+            count-=n
+            revision++
+            emit(chunk)
         }
     }
 
@@ -193,12 +260,36 @@ class VoxelGrid(val part: Int, val start: IntArray, val size: IntArray) {
 
 class VoxelHull(plan: Plan) {
     val modules = plan.parts.map { VoxelGrid.from(it) }
+    data class Fragment(val grid:VoxelGrid,val pivot:Part?,val angle:Float)
+    val fragments = ArrayDeque<Fragment>()
+    private val parts = plan.parts.associateBy { it.id }
+
+    fun separate(grid:VoxelGrid,pivot:Part?=null,angle:Float=0f,detach:Boolean=false) {
+        val p=parts.getValue(grid.part)
+        fun emit(piece:VoxelGrid) {
+            if(piece.count>=4 && fragments.size<32) fragments.add(Fragment(piece,pivot,angle))
+        }
+        if(detach && grid.count>0) {
+            val piece=VoxelGrid(grid.part,grid.start,grid.size)
+            grid.copyInto(piece)
+            emit(piece)
+            grid.clear()
+            return
+        }
+        val a=p.angle*PI.toFloat()/180
+        val back=if(p.gun) p.l*.5f else 0f
+        grid.split(CombatPoint(p.x-cos(a)*back,p.y-sin(a)*back,p.z.toFloat()),::emit)
+    }
+
     val count get() = modules.sumOf { it.count }
     fun fire(origin: FloatArray, direction: FloatArray, radius: Int = 4): Int {
         val hit = modules.mapNotNull { it.cast(origin,direction) }.minByOrNull { it.distance } ?: return 0
         val base = hit.module.start
-        return modules.sumOf {
-            it.crater(hit.x+base[0]-it.start[0],hit.y+base[1]-it.start[1],hit.z+base[2]-it.start[2],radius)
+        val before=count
+        for(grid in modules) {
+            if(grid.crater(hit.x+base[0]-grid.start[0],hit.y+base[1]-grid.start[1],hit.z+base[2]-grid.start[2],radius)>0)
+                separate(grid)
         }
+        return before-count
     }
 }

@@ -14,8 +14,21 @@ internal class VoxelRenderer {
     private val projection=Matrix4()
     private val pose=Matrix4()
     private val partMatrix=Matrix4()
-    private val transforms=mutableMapOf<Plan,List<Mount>>()
-    private data class Mount(val part:Part,val pivot:Part?,val primary:Boolean,val rear:Boolean)
+    private val debris=mutableMapOf<VoxelHull,Debris>()
+    fun update(hull:VoxelHull,world:Matrix4,dt:Float) {
+        if(hull.fragments.isNotEmpty())
+            debris.getOrPut(hull) { Debris { meshes.remove(it)?.second?.dispose() } }.spawn(hull,world)
+        debris[hull]?.step(dt)
+    }
+
+    fun fragments(hull:VoxelHull,view:Matrix4) {
+        val active=checkNotNull(shader)
+        active.setUniformf("u_tint",1f,1f,1f)
+        debris[hull]?.draw { grid,matrix ->
+            active.setUniformMatrix("u_mvp",partMatrix.set(view).mul(matrix))
+            geometry(grid)?.render(active,GL20.GL_TRIANGLES)
+        }
+    }
 
     private fun program():ShaderProgram {
         val version=if(Gdx.app.type==Application.ApplicationType.Android) "#version 300 es\nprecision highp float;\n" else "#version 150\n"
@@ -81,18 +94,7 @@ internal class VoxelRenderer {
         for(part in hull.modules) geometry(part)?.render(active,GL20.GL_TRIANGLES)
     }
 
-    private fun mounts(plan:Plan):List<Mount> {
-        val main=plan.parts.filter { it.k==Kind.Башня }.maxByOrNull { it.x }
-        return plan.parts.map { part ->
-            var root=part
-            for(i in 0 until plan.parts.size) {
-                if(root.k==Kind.Башня) break
-                root=plan.find(root.parent) ?: break
-            }
-            Mount(part,root.takeIf { it.k==Kind.Башня },root===main,
-                plan.parts.any { it.gun && it.parent==root.id && it.angle==180 })
-        }
-    }
+    fun world(d:CityDriver) = Matrix4().setToTranslation(d.x,d.y,0f).rotateRad(Vector3.Z,d.hull)
 
     fun cityTank(g:FactoryGame,d:CityDriver,enemy:Boolean,x:Int,y:Int,size:Int,yaw:Float,pitch:Float) {
         begin(g)
@@ -104,29 +106,30 @@ internal class VoxelRenderer {
         pose.set(projection).translate(x.toFloat(),720f-y,0f).scale(scale,scale,-scale)
             .rotateRad(Vector3.X,-CITY_PI/2-pitch).rotateRad(Vector3.Z,yaw)
             .translate(0f,0f,-22f*unit)
-        val attachments=transforms.getOrPut(d.plan) { mounts(d.plan) }
         for((i,grid) in d.wreck.hull.modules.withIndex()) {
             val mesh=geometry(grid) ?: continue
-            val mount=attachments[i]
-            val pivot=mount.pivot
+            val part=d.plan.parts[i]
+            val pivot=d.wreck.pivot(part)
             partMatrix.set(pose)
             if(pivot!=null) {
-                val angle=if(mount.primary) d.aim-d.hull else d.aux-d.hull-(if(mount.rear) CITY_PI else 0f)
+                val angle=d.wreck.rotation(pivot,d.aim-d.hull,d.aux-d.hull)
                 partMatrix.translate(pivot.x*unit,pivot.y*unit,0f).rotateRad(Vector3.Z,angle)
                     .translate(-pivot.x*unit,-pivot.y*unit,0f)
             }
-            if(enemy && mount.part.paint.color==0) active.setUniformf("u_tint",1.75f,.5f,.64f)
+            if(enemy && part.paint.color==0) active.setUniformf("u_tint",1.75f,.5f,.64f)
             else active.setUniformf("u_tint",1f,1f,1f)
             active.setUniformMatrix("u_mvp",partMatrix)
             mesh.render(active,GL20.GL_TRIANGLES)
         }
+        fragments(d.wreck.hull,pose.mul(world(d).inv()))
         end(g)
     }
 
     fun dispose() {
         for(pair in meshes.values) pair.second?.dispose()
         meshes.clear()
-        transforms.clear()
+        debris.values.forEach { it.dispose() }
+        debris.clear()
         shader?.dispose()
         shader=null
     }

@@ -104,17 +104,62 @@ class CombatTest {
         val before=d.life
         d.impact(0,30,1f,0f,0f)
         assertEquals(before,d.life)
-        assertTrue(d.wreck.strike(0f,22f))
+        // A longitudinal split can release either side of the floor.
+        assertTrue(d.wreck.strike(0f,22f) || d.wreck.strike(0f,-22f))
     }
 
-    @Test fun impactLimitAndTurretProtection() {
+    @Test fun impactLimitAndTurretSplash() {
         val plan = Plan.sample(1)
         val wreck = CombatDamage(plan)
         val turret = plan.parts.first { it.k == Kind.Башня }
         val count = wreck.hull.modules.first { it.part==turret.id }.count
         repeat(12) { wreck.strike(0f,if(it%2==0) -14f else 14f) }
         assertEquals(8,wreck.count)
-        assertEquals(count,wreck.hull.modules.first { it.part==turret.id }.count)
+        assertTrue(count>wreck.hull.modules.first { it.part==turret.id }.count)
         assertTrue(wreck.hull.modules.any { it.scorchCount>0 })
+    }
+
+    @Test fun rotatedBarrelAndJamReplay() {
+        val plan=Plan.sample(1)
+        val driver=CityDriver(plan,0)
+        val damage=driver.wreck
+        val angle=CITY_PI/2
+        assertTrue(damage.strike(0f,40f,31f,angle))
+        assertFalse(driver.canFire)
+        damage.carve(CombatPoint(10f,0f,31f),angle)
+        assertTrue(damage.jammed(damage.main))
+        val packet=ByteBuffer.allocate(164)
+        damage.writeAngles(packet)
+        damage.write(packet)
+        packet.flip()
+        val peer=CombatDamage(plan)
+        peer.readAngles(packet)
+        peer.read(packet)
+        assertEquals(angle,peer.rotation(peer.main,0f,0f),.001f)
+        assertEquals(damage.hull.modules.map { it.count },peer.hull.modules.map { it.count })
+    }
+
+    @Test fun splitKeepsBreechAndConservesCells() {
+        val grid=VoxelGrid(1,intArrayOf(-2,0,0),intArrayOf(10,1,1))
+        repeat(10) { grid.fill(it,0,0,0x123456) }
+        grid.crater(3,0,0,0)
+        val pieces=mutableListOf<VoxelGrid>()
+        grid.split(CombatPoint(-6f,0f,0f)) { pieces.add(it) }
+        assertEquals(3,grid.count)
+        assertEquals(6,pieces.single().count)
+        assertEquals(2,pieces.single().start[0])
+        pieces.single().mesh { _,_,_,_,_,rgb -> assertEquals(0x123456,rgb) }
+    }
+
+    @Test fun disabledPrimaryDoesNotFireOrDisableRearGun() {
+        val match=CityMatch(Plan.sample(2),Plan.sample(1),bot=false)
+        val d=match.self
+        d.wreck.carve(CombatPoint(52f,0f,31f))
+        assertFalse(d.canFire)
+        assertEquals(1,d.extra)
+        match.commands[0]=CityCommand(fire=true)
+        match.simulate(.05f)
+        assertTrue(d.reload<=0f)
+        assertEquals(match.other.maxLife,match.other.life)
     }
 }

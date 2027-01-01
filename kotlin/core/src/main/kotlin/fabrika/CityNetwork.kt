@@ -20,7 +20,7 @@ class CityNetwork(
 ) : Closeable {
     companion object {
         const val PORT = 39761
-        const val MAGIC = 0x46414240
+        const val MAGIC = 0x46414241 // Includes both turret angles for each impact.
 
         fun addresses(): String = runCatching {
             NetworkInterface.getNetworkInterfaces().toList().filter { it.isUp }
@@ -59,7 +59,7 @@ class CityNetwork(
     private var lastPacket = 0
     private var silence = 0f
     private var sendIn = 0f
-    private val buffer = ByteBuffer.allocate(365).order(ByteOrder.LITTLE_ENDIAN)
+    private val buffer = ByteBuffer.allocate(493).order(ByteOrder.LITTLE_ENDIAN)
     var connected = false
         private set
     var message = if (host) "ЖДУ ИГРОКА" else "ПОДКЛЮЧЕНИЕ"
@@ -93,6 +93,7 @@ class CityNetwork(
                     putFloat(d.flash)
                     putFloat(d.hurt)
                     putInt(d.life)
+                    d.wreck.writeAngles(this)
                     d.wreck.write(this)
                     putInt(d.wreck.tracks)
                     putInt(d.lastDamage)
@@ -108,7 +109,7 @@ class CityNetwork(
     }
 
     private fun decode(): Boolean = with(buffer) {
-        if (remaining() != (if (host) 33 else 364) || int != MAGIC) return false
+        if (remaining() != (if (host) 33 else 492) || int != MAGIC) return false
         val seq = int
         val side = int
         val index = int
@@ -134,6 +135,7 @@ class CityNetwork(
                 d.flash = float
                 d.hurt = float
                 d.life = int.coerceIn(0,d.maxLife)
+                d.wreck.readAngles(this)
                 d.wreck.read(this)
                 d.wreck.tracks = int and 3
                 d.lastDamage = int.coerceIn(0,d.maxLife)

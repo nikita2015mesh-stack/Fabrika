@@ -109,7 +109,41 @@ fun bakeVoxels(p: Part, battle: Boolean, enemy: Boolean = false, highlight: Int 
 
 class CombatDamage(private val plan: Plan) {
     val hull = VoxelHull(plan)
-    private val targets = plan.parts.zip(hull.modules).filter { (p,_) -> p.k!=Kind.Башня && !p.gun }
+    private val targets = plan.parts.zip(hull.modules)
+    val main = plan.parts.filter { it.k==Kind.Башня }.maxByOrNull { it.x }
+    private val pivots = plan.parts.associateWith { part ->
+        var root=part
+        for(i in plan.parts.indices) {
+            if(root.k==Kind.Башня) break
+            root=plan.find(root.parent) ?: break
+        }
+        root.takeIf { it.k==Kind.Башня }
+    }
+    fun pivot(p:Part) = pivots[p]
+    private val rear = plan.parts.filter { it.gun && it.angle==180 }.map { it.parent }
+    private val initial = hull.modules.associate { it.part to it.count }
+    private val broken = mutableSetOf<Int>()
+    private val locked = mutableMapOf<Int,Float>()
+    private val rotations = FloatArray(16)
+    fun usable(p:Part):Boolean {
+        var root=p
+        for(i in plan.parts.indices) {
+            if(root.id in broken) return false
+            root=plan.find(root.parent) ?: break
+        }
+        return true
+    }
+    fun jammed(p:Part?) = p?.id in locked
+    fun rotation(p:Part?,aim:Float,aux:Float):Float {
+        if(p==null) return 0f
+        return locked[p.id] ?: if(p===main) aim else aux-(if(p.id in rear) CITY_PI else 0f)
+    }
+    private fun local(point:CombatPoint,p:Part?,angle:Float):CombatPoint {
+        if(p==null || angle==0f) return point
+        val x=point.x-p.x
+        val y=point.y-p.y
+        return CombatPoint(p.x+x*cos(angle)+y*sin(angle),p.y+y*cos(angle)-x*sin(angle),point.z)
+    }
     val impacts = Array(8) { CombatPoint(0f,0f,0f) }
     var count = 0
         private set
@@ -125,48 +159,70 @@ class CombatDamage(private val plan: Plan) {
         tracks == 3 -> "ХОД ПОТЕРЯН"
         tracks == 1 -> "ЛЕВАЯ ГУСЕНИЦА"
         tracks == 2 -> "ПРАВАЯ ГУСЕНИЦА"
+        broken.isNotEmpty() -> "ОРУДИЕ ВЫВЕДЕНО ИЗ СТРОЯ"
+        locked.isNotEmpty() -> "БАШНЯ ЗАКЛИНЕНА"
         engine -> "МОТОР ПОВРЕЖДЕН"
         wheels > 0 -> "КАТОК ПОВРЕЖДЕН"
         count > 0 -> "ПРОБОИНА"
         else -> "БЕЗ ПОВРЕЖДЕНИЙ"
     }
 
-    fun strike(direction: Float, offset: Float):Boolean {
-        val fx = cos(direction)
-        val fy = sin(direction)
-        // Trace a horizontal ray in the tank's local coordinate system.
-        val dir=floatArrayOf(fx,fy,0f)
-        val side=offset*CELL_METRES/3f
-        val z=13f
-        val origin=floatArrayOf(-25*fx-side*fy,-25*fy+side*fx,z*CELL_METRES/3f)
-        var hit:VoxelHit?=null
+    fun strike(direction: Float, offset: Float, z:Float=13f, aim:Float=0f, aux:Float=0f):Boolean {
+        val fx=cos(direction)
+        val fy=sin(direction)
+        val unit=CELL_METRES/3
+        val origin=CombatPoint(-25/unit*fx-offset*fy,-25/unit*fy+offset*fx,z)
+        var hit:CombatPoint?=null
+        var distance=50f
         for((part,grid) in targets) {
-            if(part.z>26) continue
-            val next=grid.cast(origin,dir,hit?.distance ?: 50f) ?: continue
-            hit=next
+            val pivot=pivot(part)
+            val angle=rotation(pivot,aim,aux)
+            val o=local(origin,pivot,angle)
+            val dir=floatArrayOf(cos(direction-angle),sin(direction-angle),0f)
+            val next=grid.cast(floatArrayOf(o.x*unit,o.y*unit,z*unit),dir,distance) ?: continue
+            distance=next.distance
+            val base=grid.start
+            hit=local(CombatPoint((base[0]+next.x)*3+1.5f,(base[1]+next.y)*3+1.5f,
+                (base[2]+next.z)*3+1.5f),pivot,-angle)
         }
-        if(hit!=null) {
-            val base=hit.module.start
-            carve(CombatPoint((base[0]+hit.x)*3+1.5f,(base[1]+hit.y)*3+1.5f,(base[2]+hit.z)*3+1.5f))
-            return true
-        }
-        return false
+        carve(hit ?: return false,aim,aux)
+        return true
     }
 
-    fun carve(center: CombatPoint) {
+    fun carve(center: CombatPoint,aim:Float=0f,aux:Float=0f) {
         if (count >= impacts.size) return
+        rotations[count*2]=aim
+        rotations[count*2+1]=aux
         impacts[count++] = center
         effect = .65f
         for ((p,grid) in targets) {
             val before=grid.count
-            grid.damage(center)
+            val pivot=pivot(p)
+            val angle=rotation(pivot,aim,aux)
+            grid.damage(local(center,pivot,angle))
             if(before==grid.count) continue
+            hull.separate(grid,pivot,angle)
+            val left=grid.count.toFloat()/initial.getValue(p.id)
+            if(p.k==Kind.Башня && left<.75f) {
+                locked[p.id]=angle
+                if(left<.25f) broken.add(p.id)
+            }
+            if((p.gun || p.k==Kind.Пулемет || p.k==Kind.Ракетница || p.k==Kind.Маска) && left<.75f)
+                broken.add(p.id)
             if(p.k==Kind.Лента && before-grid.count>=max(3,before/14))
                 tracks=tracks or if(p.y<0) 1 else 2
-            if(p.wheel && grid.count<before*.6f) { grid.clear(); wheels++ }
+            if(p.wheel && grid.count<before*.6f) { hull.separate(grid,pivot,angle,true); wheels++ }
             if(p.k==Kind.Мотор && grid.count<before*.85f) engine=true
         }
+        for((p,grid) in targets) {
+            val pivot=pivot(p) ?: continue
+            if(pivot.id in broken && grid.count>0)
+                hull.separate(grid,pivot,rotation(pivot,aim,aux),true)
+        }
     }
+
+    fun writeAngles(buf:ByteBuffer) { for(a in rotations) buf.putFloat(a) }
+    fun readAngles(buf:ByteBuffer) { for(i in rotations.indices) rotations[i]=buf.float }
 
     fun write(buf: ByteBuffer) {
         buf.putFloat(count.toFloat())
@@ -177,7 +233,7 @@ class CombatDamage(private val plan: Plan) {
         val total = buf.float.toInt().coerceIn(0,impacts.size)
         for (i in impacts.indices) {
             val center = CombatPoint(buf.float,buf.float,buf.float)
-            if (i >= count && i < total) carve(center)
+            if (i >= count && i < total) carve(center,rotations[i*2],rotations[i*2+1])
         }
     }
 }
