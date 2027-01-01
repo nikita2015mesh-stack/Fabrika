@@ -1,6 +1,6 @@
 # Фабрика
 
-[Скачать тестовый APK 0.2-voxel-city](https://raw.githubusercontent.com/nikita2015mesh-stack/Fabrika/ee9334abdfdf359073e9c68bbc386727bce322b0/Fabrika.apk) · [Проверки и план](kotlin/PORT.md)
+[Скачать тестовый APK 0.2-voxel-city](https://raw.githubusercontent.com/nikita2015mesh-stack/Fabrika/eeacb865ece17bd844d132ea5199556728265451/Fabrika.apk) · [Проверки и план](kotlin/PORT.md)
 
 В этой сборке воксельные танки участвуют в основном городском бою. Откройте «Танковый цех» → «Арена» → «Бой с ботом». Выстрелите по корпусу, сместите прицел к гусенице и после боя осмотрите обе машины. Для локального матча установите одну версию на оба устройства.
 
