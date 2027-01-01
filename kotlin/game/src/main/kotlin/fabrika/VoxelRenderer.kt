@@ -10,7 +10,8 @@ import com.badlogic.gdx.utils.FloatArray as Vertices
 /** A module keeps its mesh across frames until a voxel changes. */
 internal class VoxelRenderer {
     private var shader:ShaderProgram?=null
-    private val meshes=mutableMapOf<VoxelGrid,Pair<Int,Mesh?>>()
+    private val meshes=MeshCache(::vertices,::upload,Mesh::dispose)
+    private val triangleCorners=intArrayOf(0,1,2,2,3,0)
     private val projection=Matrix4()
     private val pose=Matrix4()
     private val partMatrix=Matrix4()
@@ -20,7 +21,7 @@ internal class VoxelRenderer {
         if(hull.chips.isNotEmpty()) chips.getOrPut(hull) { ChipBatch() }
         chips[hull]?.update(hull,world,dt)
         if(hull.fragments.isNotEmpty())
-            debris.getOrPut(hull) { Debris { meshes.remove(it)?.second?.dispose() } }.spawn(hull,world)
+            debris.getOrPut(hull) { Debris(meshes::remove) }.spawn(hull,world)
         debris[hull]?.step(dt)
     }
 
@@ -29,7 +30,7 @@ internal class VoxelRenderer {
         active.setUniformf("u_tint",1f,1f,1f)
         debris[hull]?.draw { grid,matrix ->
             active.setUniformMatrix("u_mvp",partMatrix.set(view).mul(matrix))
-            geometry(grid)?.render(active,GL20.GL_TRIANGLES)
+            meshes.geometry(grid)?.render(active,GL20.GL_TRIANGLES)
         }
         chips[hull]?.let {
             it.draw(view)
@@ -56,16 +57,13 @@ internal class VoxelRenderer {
         """).also { check(it.isCompiled) { it.log } }
     }
 
-    private fun geometry(module:VoxelGrid):Mesh? {
-        val previous=meshes[module]
-        if(previous?.first==module.revision) return previous.second
-        previous?.second?.dispose()
+    private fun vertices(module:VoxelGrid):Vertices {
         val data=Vertices()
         module.mesh { corner,axis,side,w,h,rgb ->
             val u=(axis+1)%3
             val v=(axis+2)%3
             val shade=when(axis) { 2 -> if(side>0) 1.24f else .5f; 1 -> .95f; else -> .76f }
-            for(i in intArrayOf(0,1,2,2,3,0)) {
+            for(i in triangleCorners) {
                 for(a in 0..2) {
                     val offset=when { a==u && i in 1..2 -> w; a==v && i>=2 -> h; else -> 0 }
                     data.add((corner[a]+offset)*CELL_METRES)
@@ -73,12 +71,11 @@ internal class VoxelRenderer {
                 data.add((rgb shr 16 and 255)*shade/255,(rgb shr 8 and 255)*shade/255,(rgb and 255)*shade/255)
             }
         }
-        val mesh=if(data.size==0) null else Mesh(true,data.size/6,0,VertexAttribute.Position(),
-            VertexAttribute(VertexAttributes.Usage.ColorUnpacked,3,"a_color")).setVertices(data.items,0,data.size)
-        meshes[module]=module.revision to mesh
-        return mesh
+        return data
     }
 
+    private fun upload(data:Vertices)=Mesh(true,data.size/6,0,VertexAttribute.Position(),
+        VertexAttribute(VertexAttributes.Usage.ColorUnpacked,3,"a_color")).setVertices(data.items,0,data.size)
 
     fun begin(g:FactoryGame) {
         g.batch.end()
@@ -98,7 +95,7 @@ internal class VoxelRenderer {
     fun model(hull:VoxelHull,mvp:Matrix4) {
         val active=checkNotNull(shader)
         active.setUniformMatrix("u_mvp",mvp)
-        for(part in hull.modules) geometry(part)?.render(active,GL20.GL_TRIANGLES)
+        for(part in hull.modules) meshes.geometry(part)?.render(active,GL20.GL_TRIANGLES)
     }
 
     fun world(d:CityDriver) = Matrix4().setToTranslation(d.x,d.y,0f).rotateRad(Vector3.Z,d.hull)
@@ -114,7 +111,7 @@ internal class VoxelRenderer {
             .rotateRad(Vector3.X,-CITY_PI/2-pitch).rotateRad(Vector3.Z,yaw)
             .translate(0f,0f,-22f*unit)
         for((i,grid) in d.wreck.hull.modules.withIndex()) {
-            val mesh=geometry(grid) ?: continue
+            val mesh=meshes.geometry(grid) ?: continue
             val part=d.plan.parts[i]
             val pivot=d.wreck.pivot(part)
             partMatrix.set(pose)
@@ -133,8 +130,7 @@ internal class VoxelRenderer {
     }
 
     fun dispose() {
-        for(pair in meshes.values) pair.second?.dispose()
-        meshes.clear()
+        meshes.reset()
         debris.values.forEach { it.dispose() }
         debris.clear()
         chips.values.forEach { it.close() }

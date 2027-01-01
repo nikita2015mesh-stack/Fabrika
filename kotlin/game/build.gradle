@@ -1,5 +1,6 @@
 plugins { id 'java-library'; id 'org.jetbrains.kotlin.jvm' }
 dependencies {
+    testImplementation 'junit:junit:4.13.2'
     api 'io.github.libktx:ktx-app:1.13.1-rc1'
     api "com.badlogicgames.gdx:gdx-bullet:$gdx"
     api project(':core')

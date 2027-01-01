@@ -4,7 +4,7 @@ Push-Location $PSScriptRoot
 try {
     if (Test-Path ../.tools/jdk21/bin/java.exe) { $env:JAVA_HOME = (Resolve-Path ../.tools/jdk21).Path }
     if (!$env:ANDROID_HOME) { $env:ANDROID_HOME = "$env:USERPROFILE\AppData\Local\Android\Sdk" }
-    $tasks = @(':core:test', ':desktop:installDist', ':android:assembleDebug')
+    $tasks = @(':core:test', ':game:test', ':desktop:installDist', ':android:assembleDebug')
     if ($Clean) { $tasks = @('clean') + $tasks }
     if ($Smoke) { $tasks += ':desktop:smoke' }
     $log = Join-Path $PSScriptRoot 'check.log'
@@ -15,7 +15,7 @@ try {
             Where-Object { $_.Line -notmatch '^> Task .*[^D]$' } | Select-Object -Last 60
         throw "Gradle failed ($code). See $log"
     }
-    Get-ChildItem core/build/test-results/test/TEST-*.xml | ForEach-Object {
+    Get-ChildItem core/build/test-results/test/TEST-*.xml,game/build/test-results/test/TEST-*.xml | ForEach-Object {
         $suite = ([xml](Get-Content -Raw -LiteralPath $_.FullName)).testsuite
         Write-Output "$($suite.name) tests=$($suite.tests) failed=$($suite.failures) errors=$($suite.errors)"
     }

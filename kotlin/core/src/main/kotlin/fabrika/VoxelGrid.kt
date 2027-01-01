@@ -33,6 +33,13 @@ class VoxelGrid(val part: Int, val start: IntArray, val size: IntArray) {
     var scorchCount = 0
         private set
 
+    /** Capture on the simulation thread before handing geometry to a worker. */
+    fun snapshot() = VoxelGrid(part,start.copyOf(),size.copyOf()).also {
+        copyInto(it)
+        it.revision=revision
+        it.scorchCount=scorchCount
+    }
+
     internal fun copyInto(other:VoxelGrid) {
         cells.copyInto(other.cells)
         palette.copyInto(other.palette)

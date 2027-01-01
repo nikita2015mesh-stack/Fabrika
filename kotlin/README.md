@@ -10,7 +10,7 @@
 $env:JAVA_HOME = "$PWD\.tools\jdk21"
 $env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk"
 Set-Location kotlin
-.\gradlew.bat :core:test :android:assembleDebug :desktop:installDist
+.\gradlew.bat :core:test :game:test :android:assembleDebug :desktop:installDist
 .\gradlew.bat :desktop:run
 ```
 
