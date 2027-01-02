@@ -1,6 +1,6 @@
 # Фабрика
 
-[Скачать тестовый APK 0.2-voxel-city-build.3](https://raw.githubusercontent.com/nikita2015mesh-stack/Fabrika/8ed9d037c4dc575408ba6ac1b37b79c4c78731c5/Fabrika.apk) · [Проверки и план](kotlin/PORT.md)
+[Скачать тестовый APK 0.2-voxel-city-build.4](https://raw.githubusercontent.com/nikita2015mesh-stack/Fabrika/e62df3c7e2e47371c502eaa6b9a820607f192cc4/Fabrika.apk) · [Проверки и план](kotlin/PORT.md)
 
 Откройте «Танковый цех» на карте мира. Пальцем перемещайте камеру, двумя пальцами меняйте масштаб. В режиме «Показ» цех собирает выбранную модель без расхода ресурсов. Для выпуска откройте «Сборка» → «Автосборка», проверьте стоимость и нажмите «Запустить линию».
 
