@@ -5,10 +5,12 @@ import fabrika.Frontier.Companion.N
 
 /** A shovel serves one claim. Trucks keep their cargo when the shovel is reassigned. */
 class Quarry(private val map:Frontier) {
+    private companion object { const val LOAD_TIME=1.8f }
     class Truck(val dock:Int) {
         val unit=Frontier.Rover(dock)
         var cargo=0
         var loaded=0f
+        val loading get()=(loaded/LOAD_TIME).coerceIn(0f,1f)
     }
     val shovel=Frontier.Rover(BASE-2)
     val trucks=listOf(Truck(BASE+2*N-2),Truck(BASE+2*N+2))
@@ -73,7 +75,7 @@ class Quarry(private val map:Frontier) {
                 u.start(outbound[j])
             } else if(u.cell==site && shovel.cell==site && trucks.none { it!==t && it.loaded>0f }) {
                 t.loaded+=dt
-                if(t.loaded>=1.8f) {
+                if(t.loaded>=LOAD_TIME) {
                     t.loaded=0f
                     t.cargo=map.ore[site]
                     u.start(inbound[j])

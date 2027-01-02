@@ -189,8 +189,90 @@ internal class FrontierScreen(val sim:Frontier) {
                 block(x+a*r/2,y+b*(r/2-5),3,12,mint)
             }
         }
+        if(unit.moving && offset==0) {
+            val dx=unit.next%256-unit.cell%256
+            val dy=unit.next/256-unit.cell/256
+            for(j in 0..5) {
+                val t=(clock*2.7f+j*.167f)%1f
+                val side=(if(j%2==0) 1 else -1)*(.28f+.24f*t)
+                val behind=.52f+.8f*t
+                val d=r*(.08f+t*.18f)
+                dust.a=.4f*(1-t)
+                shard(x-r*(dx*behind+dy*side),y-r*(dy*behind-dx*side),d,d*.8f,j*40f,dust)
+            }
+        }
         sprite(id,x,y,r,angle,true)
         if(cargo>0) sprite(4+cargo,x,y,r/2)
+    }
+
+    private val oreChips=listOf(ink,Color.valueOf("b6dafe"),Color.valueOf("ffa15d"),Color.valueOf("60547e"))
+    private val dust=Color.valueOf("dfbd82")
+
+    private fun smooth(t:Float):Float {
+        val p=t.coerceIn(0f,1f)
+        return p*p*(3f-2*p)
+    }
+
+    private fun FactoryGame.link(ax:Float,ay:Float,bx:Float,by:Float,width:Float) {
+        val angle=-atan2(by-ay,bx-ax)*57.296f
+        val length=hypot(bx-ax,by-ay)
+        val x=(ax+bx)/2
+        val y=(ay+by)/2
+        shard(x,y,length+3,width+4,angle,ink)
+        shard(x,y,length,width,angle,gold)
+        shard(x,y-1,length*.78f,width*.3f,angle,glow)
+        shard(ax,ay,width+2,width+2,0f,ink)
+        shard(ax,ay,width*.65f,width*.65f,0f,steel)
+    }
+
+    private fun FactoryGame.excavate(q:Quarry) {
+        val x=sx(q.shovel.x).toFloat()
+        val y=sy(q.shovel.y).toFloat()
+        val index=q.trucks.indexOfFirst { it.loaded>0 }
+        val p=if(index<0) 0f else q.trucks[index].loading
+        val side=if(index==0) -1 else 1
+        val swing=smooth((p-.27f)/.35f)-smooth((p-.76f)/.24f)
+        val reach=.76f+.17f*sin(min(1f,p/.28f)*PI.toFloat())+.58f*swing
+        val angle=side*2.35f*swing
+        val bucketX=x+size*reach*sin(angle)
+        val bucketY=y-size*reach*cos(angle)
+        val jointX=x+size*(reach*.5f*sin(angle)+.18f*cos(angle))
+        val jointY=y-size*(reach*.5f*cos(angle)-.18f*sin(angle))
+        val ore=sim.ore[q.site]
+        // Keep the tracks in place. Only the pinned arm and bucket swing.
+        batch.color=Color.WHITE
+        batch.draw(sprites,x-size,720-y-size,size*2,size*1.18f,629,128,307,181,false,false)
+        val w=max(4f,size*.23f)
+        link(x,y,jointX,jointY,w)
+        link(jointX,jointY,bucketX,bucketY,w*.75f)
+        val rotation=-angle*57.296f
+        shard(bucketX,bucketY,w*2.8f,w*2,rotation,ink)
+        shard(bucketX,bucketY,w*2.4f,w*1.6f,rotation,steel)
+        shard(bucketX,bucketY,w*1.8f,w,rotation,panel)
+        if(p in .18f..0.65f) sprite(4+ore,bucketX.toInt(),bucketY.toInt(),(size*.62f).toInt())
+        // Breakout and discharge happen once per physical loading cycle.
+        if(p in .08f..0.43f) {
+            val t=(p-.08f)/.35f
+            for(j in 0..11) {
+                val a=j*2.4f
+                val dx=cos(a)*size*t*(.55f+j%4*.18f)
+                val dy=sin(a)*size*t*.55f-size*1.6f*t*(1-t)
+                dust.a=.4f*(1-t)
+                val r=size*(.1f+.35f*t)
+                shard(x+dx,y-size*.89f+dy,r,r*.75f,a*35f,dust)
+                val chip=size*.14f*(1-t)
+                shard(x+dx,y-size*.89f+dy,chip,chip*.8f,360*t+a,if(j%3==0) glow else oreChips[ore])
+            }
+        }
+        if(p in .61f..0.9f) {
+            for(j in 0..8) {
+                val t=(p-.61f-j*.012f)/.18f
+                if(t !in 0f..1f) continue
+                val dx=side*(.95f+.24f*sin(j*4f)*t)
+                val dy=.95f+.17f*cos(j*4f)*t-1.6f*t*(1-t)
+                shard(x+size*dx,y+size*dy,w*.65f,w*.6f,270*t,oreChips[ore])
+            }
+        }
     }
 
     private fun FactoryGame.industry() {
@@ -203,13 +285,27 @@ internal class FrontierScreen(val sim:Frontier) {
             sprite(4,x,y,(size*2).toInt(),shadow=true)
             if(q.stock[if(q.copper) 2 else 1]>=2 && q.stock[3]>0) smelting(x,y)
         }
-        vehicle(q.shovel,2)
+        val digging=q.shovel.cell==q.site && !q.shovel.moving
+        if(!digging) vehicle(q.shovel,2)
         for((n,t) in q.trucks.withIndex()) {
             val u=t.unit
-            val offset=if(u.cell==q.site && !u.moving) (2*n-1)*(size*.78f).toInt() else 0
+            val parked=when {
+                u.cell==q.site && !u.moving -> 1f
+                u.next==q.site && t.cargo==0 -> smooth(u.progress)
+                u.moving && u.index==0 && t.cargo>0 -> 1f-smooth(u.progress)
+                else -> 0f
+            }
+            val offset=((2*n-1)*size*.95f*parked).roundToInt()
             vehicle(u,3,offset,t.cargo)
-            if(t.loaded>0) block(sx(u.x)+offset,sy(u.y)+abs(offset)+size.toInt(),(size*t.loaded/1.8f).toInt(),4,gold)
+            if(t.loading>0) {
+                val x=sx(u.x)+offset
+                val y=sy(u.y)+abs(offset)
+                if(t.loading>.69f) sprite(4+sim.ore[q.site],x,y,(size*.79f*smooth((t.loading-.69f)/.19f)).toInt())
+                block(x,y+size.toInt(),size.toInt()+4,6,ink)
+                box(x-size.toInt()/2,y+size.toInt()-2,(size*t.loading).toInt(),4,gold)
+            }
         }
+        if(digging) excavate(q)
     }
 
     private fun FactoryGame.command(n:Int,id:Int,title:String,sub:String,active:Boolean=false,action:()->Unit) {

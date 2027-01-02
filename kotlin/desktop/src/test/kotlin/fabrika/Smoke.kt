@@ -200,7 +200,14 @@ fun main() {
             frame("route")
             tap(867,260,"frontier")
             check(game.quarry.site==Frontier.BASE+6-512)
-            repeat(60) { game.renderFrame(.2f) }
+            repeat(40) {
+                if(game.quarry.trucks.none { it.loading>0f }) game.renderFrame(.1f)
+            }
+            check(game.quarry.trucks.any { it.loading>0f })
+            frame("dig")
+            repeat(5) { game.renderFrame(.2f) }
+            frame("bucket")
+            repeat(40) { game.renderFrame(.2f) }
             check(game.quarry.stock[1]>0)
             tap(820,680,"frontier")
             tap(760,340,"frontier")
