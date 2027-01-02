@@ -8,12 +8,17 @@ import com.badlogic.gdx.utils.ScreenUtils
 import com.badlogic.gdx.utils.viewport.FitViewport
 
 class FactoryGame(private val preferencesName:String="factory-kotlin-v1") : ktx.app.KtxApplicationAdapter {
+    internal val displayPrefs get() = Gdx.app.getPreferences("$preferencesName-display")
     var world = Factory()
     private val lab by lazy { VoxelLab() }
     private val view = FitViewport(1200f,720f)
     lateinit var batch: SpriteBatch
     private lateinit var atlas: Texture
     private lateinit var font: Texture
+    private lateinit var shopFont:ShopFont
+    private val workshopScreens=setOf("garage","assembly","design","production","bench","quote","samples","plans","hull","turret","sketch","templates","estimate","release","test","issues","parts","confirm","fields","add")
+    private val rim=Color.valueOf("476473")
+    private val dark=Color.valueOf("091725")
     private lateinit var art:MachineArt
     private lateinit var belts:Belts
     private lateinit var white: Texture
@@ -40,8 +45,17 @@ class FactoryGame(private val preferencesName:String="factory-kotlin-v1") : ktx.
     fun clearButtons() = hits.clear()
     fun hit(x:Int,y:Int,w:Int,h:Int,action:()->Unit) { hits.add(Hit(x,y,w,h,action)) }
     fun btn(x:Int,y:Int,w:Int,h:Int,label:String,action:()->Unit) {
-        box(x,y,w-3,h-3,panel)
-        box(x,y+h-5,w-3,2,teal)
+        if(screen in workshopScreens) {
+            box(x+4,y,w-12,h-4,dark)
+            box(x,y+4,w-4,h-12,dark)
+            box(x+4,y+4,w-12,h-14,panel)
+            box(x+8,y+4,w-20,3,rim)
+            box(x+8,y+h-12,w-20,4,teal)
+            for(left in listOf(x+8,x+w-16)) box(left,y+9,4,4,rim)
+        } else {
+            box(x,y,w-3,h-3,panel)
+            box(x,y+h-5,w-3,2,teal)
+        }
         if (label.isNotEmpty()) text(label,x+w/2,y+h/2,((w-10)/label.length).coerceIn(6,16))
         hit(x,y,w,h,action)
     }
@@ -58,6 +72,7 @@ class FactoryGame(private val preferencesName:String="factory-kotlin-v1") : ktx.
         belts = Belts()
         art = MachineArt()
         font = Texture("font.png")
+        shopFont=ShopFont()
         val pixel = Pixmap(1,1,Pixmap.Format.RGBA8888)
         pixel.setColor(Color.WHITE)
         pixel.fill()
@@ -90,6 +105,10 @@ class FactoryGame(private val preferencesName:String="factory-kotlin-v1") : ktx.
                 p.y = 720-p.y
                 val other = fingers.entries.firstOrNull { it.key != pointer }?.value
                 if(screen=="frontier") field.drag(old,p,other)
+                else if(other!=null && (screen=="garage" || screen=="assembly")) {
+                    studio.hall.zoom(p.dst(other)/old.dst(other).coerceAtLeast(1f),
+                        p.cpy().sub(old).scl(.5f),old.cpy().lerp(other,.5f))
+                }
                 else if (other != null) studio.zoom(p.dst(other)/old.dst(other).coerceAtLeast(1f),p.cpy().sub(old).scl(.5f))
                 else studio.drag(p)
                 fingers[pointer] = p
@@ -167,6 +186,7 @@ class FactoryGame(private val preferencesName:String="factory-kotlin-v1") : ktx.
 
     fun text(s:String,cx:Int,y:Int,size:Int=14,c:Color=Color.WHITE) {
         batch.color = c
+        if(screen in workshopScreens && shopFont.draw(batch,s,cx,y,size,c)) return
         var x = cx - (s.length+1)*size/2
         for (ch in s) {
             val n = when(ch) {
@@ -218,6 +238,8 @@ class FactoryGame(private val preferencesName:String="factory-kotlin-v1") : ktx.
         batch.color=color
         if(k>0) art.show(batch,k,x,y,size,d,frame)
     }
+
+    internal fun restoreViewport() = view.apply()
 
     override fun resize(width:Int,height:Int) = view.update(width,height,true)
 
@@ -292,6 +314,8 @@ class FactoryGame(private val preferencesName:String="factory-kotlin-v1") : ktx.
         lab.dispose()
         disposeTanks()
         field.dispose()
+        studio.hall.dispose()
+        shopFont.dispose()
         batch.dispose()
         atlas.dispose()
         art.dispose()

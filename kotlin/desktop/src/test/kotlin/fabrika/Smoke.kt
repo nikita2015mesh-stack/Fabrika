@@ -159,6 +159,7 @@ fun main() {
             checkVehicles()
             checkInstances()
             checkDebris()
+            Gdx.app.getPreferences("test-world-display").apply { clear(); flush() }
             Gdx.app.getPreferences("test-world").apply { clear(); flush() }
             game.create()
         }
@@ -169,6 +170,19 @@ fun main() {
                 Gdx.gl.glFinish()
                 check(Gdx.gl.glGetError()==GL20.GL_NO_ERROR) { "GL error: $name" }
                 val pix=Pixmap.createFromFrameBuffer(0,0,1200,720)
+                if(name=="laboratory" || name=="welding") {
+                    // Map pixels must be solid 2x2 blocks, excluding the native HUD and labels.
+                    for(y in 228..470 step 2) for(x in 360..836 step 2) {
+                        val rgb=pix.getPixel(x,y)
+                        for(j in 0..1) for(i in 0..1)
+                            check(pix.getPixel(x+i,y+j)==rgb) { "Blurred map pixel at $x,$y" }
+                    }
+                }
+                if(name=="laboratory-full") {
+                    check((360..836 step 2).any { x ->
+                        (228..470 step 2).any { y -> pix.getPixel(x,y)!=pix.getPixel(x+1,y) }
+                    }) { "Full resolution was not enabled" }
+                }
                 if(name=="voxels") {
                     // Image coordinates from the top. Sample the barrel and overlapping hull faces.
                     fun blue(x:Int,y:Int)=pix.getPixel(x,719-y) ushr 8 and 255
@@ -233,6 +247,29 @@ fun main() {
             tap(170,140,"frontier")
             tap(1100,680,"frontier")
             tap(95,105,"garage")
+            frame("plant")
+            pan.touchDown(600,380,0,0)
+            pan.touchDragged(600,260,0)
+            pan.touchUp(600,260,0,0)
+            frame("plant-pan")
+            tap(690,380,"garage")
+            frame("laboratory")
+            tap(1104,165,"garage")
+            frame("laboratory-full")
+            tap(1104,165,"garage")
+            pan.touchDown(600,140,0,0)
+            pan.touchDragged(600,545,0)
+            pan.touchUp(600,545,0,0)
+            frame("vertical-pan")
+            tap(1104,105,"garage")
+            tap(600,376,"garage")
+            frame("weld-preview")
+            tap(1104,105,"garage")
+            tap(320,135,"garage")
+            frame("drafting")
+            tap(1104,105,"garage")
+            tap(692,135,"garage")
+            frame("lathe")
             game.world.plates=1000
             game.world.gears=100
             game.world.engines=100
@@ -290,6 +327,11 @@ fun main() {
             check(part.id in plan.paid)
             for(other in plan.parts.drop(1)) check(shop.install(game.world,other))
             tap(970,660,"assembly")
+            frame("blueprint-room")
+            for(i in 1..8) {
+                repeat(15) { game.renderFrame(.2f) }
+                frame("room-$i")
+            }
             frame("press")
             repeat(24) { game.renderFrame(.2f) }
             frame("welding")

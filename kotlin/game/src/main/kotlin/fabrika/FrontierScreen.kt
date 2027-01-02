@@ -17,6 +17,9 @@ internal class FrontierScreen(val sim:Frontier) {
         setFilter(Texture.TextureFilter.MipMapLinearLinear,Texture.TextureFilter.Linear)
     }
     private val grass=Texture("meadow.png")
+    // Columns follow Factory.ores. Each row is a different outcrop.
+    private val ores=Texture("ores.png")
+    private val quarryGoods=intArrayOf(0,1,22,23)
     private val shade=Color.valueOf("06131866")
     private val meadow=Color.valueOf("c3d6c6")
     private val landscape=Landscape()
@@ -30,7 +33,15 @@ internal class FrontierScreen(val sim:Frontier) {
     private val border=Color.valueOf("365263")
     private val glow=Color.valueOf("ffec94")
     private var clock=0f
-    fun dispose() { sprites.dispose(); grass.dispose(); landscape.dispose() }
+    fun dispose() { sprites.dispose(); grass.dispose(); ores.dispose(); landscape.dispose() }
+
+    private fun FactoryGame.outcrop(goods:Int,x:Int,y:Int,s:Int,variant:Int=0) {
+        val column=Factory.ores.indexOf(goods)
+        if(column<0 || s<1) return
+        batch.color=Color.WHITE
+        batch.draw(ores,(x-s/2).toFloat(),(720-y-s/2).toFloat(),s.toFloat(),s.toFloat(),
+            column*32,variant*32,32,32,false,false)
+    }
 
     private fun FactoryGame.sprite(id:Int,x:Int,y:Int,s:Int,angle:Float=0f,shadow:Boolean=false) {
         val r=s*.5f
@@ -234,7 +245,7 @@ internal class FrontierScreen(val sim:Frontier) {
             }
         }
         sprite(id,x,y,r,angle,true)
-        if(cargo>0) sprite(4+cargo,x,y,r/2)
+        if(cargo>0) outcrop(quarryGoods[cargo],x,y,r/2)
     }
 
     private val oreChips=listOf(ink,Color.valueOf("b6dafe"),Color.valueOf("ffa15d"),Color.valueOf("60547e"))
@@ -281,7 +292,7 @@ internal class FrontierScreen(val sim:Frontier) {
         shard(bucketX,bucketY,w*2.8f,w*2,rotation,ink)
         shard(bucketX,bucketY,w*2.4f,w*1.6f,rotation,steel)
         shard(bucketX,bucketY,w*1.8f,w,rotation,panel)
-        if(p in .18f..0.65f) sprite(4+ore,bucketX.toInt(),bucketY.toInt(),(size*.62f).toInt())
+        if(p in .18f..0.65f) outcrop(quarryGoods[ore],bucketX.toInt(),bucketY.toInt(),(size*.62f).toInt())
         // Breakout and discharge happen once per physical loading cycle.
         if(p in .08f..0.43f) {
             val t=(p-.08f)/.35f
@@ -332,7 +343,7 @@ internal class FrontierScreen(val sim:Frontier) {
             if(t.loading>0) {
                 val x=sx(u.x)+offset
                 val y=sy(u.y)+abs(offset)
-                if(t.loading>.69f) sprite(4+sim.ore[q.site],x,y,(size*.79f*smooth((t.loading-.69f)/.19f)).toInt())
+                if(t.loading>.69f) outcrop(quarryGoods[sim.ore[q.site]],x,y,(size*.79f*smooth((t.loading-.69f)/.19f)).toInt())
                 block(x,y+size.toInt(),size.toInt()+4,6,ink)
                 box(x-size.toInt()/2,y+size.toInt()-2,(size*t.loading).toInt(),4,gold)
             }
@@ -418,17 +429,12 @@ internal class FrontierScreen(val sim:Frontier) {
             val i=y*256+x
             if(!sim.seen[i]) continue
             val px = sx(x.toFloat()); val py=sy(y.toFloat())
-            val m=sim.ore[i]
+            val deposit=stations.deposit[i]
             val v=(i*3571 xor (y*113)) and 31
             when {
                 sim.terrain[i]==Frontier.WATER -> ripples(px,py,v)
                 stations.kind[i]!=0 -> Unit
-                m>0 -> sprite(4+m,px,py,(size*1.72f).toInt(),shadow=true)
-                stations.deposit[i]!=0 -> {
-                    val r=size.toInt()
-                    block(px,py,r,r,materialColor(stations.deposit[i]))
-                    sprite(5,px,py,r)
-                }
+                deposit!=0 -> outcrop(deposit,px,py,(size*1.22f).roundToInt(),v%3)
                 sim.terrain[i]==Frontier.ROCK -> sprite(10,px,py,(size*1.45f).toInt(),shadow=true)
                 sim.terrain[i]==Frontier.WOOD -> foliage(8+v%2,px,py,(size*(1.4f+v*.017f)).toInt(),wind(x,y))
                 sim.terrain[i]==0 && Frontier.distance(i,Frontier.BASE)>10 && v<4 ->
@@ -479,7 +485,8 @@ internal class FrontierScreen(val sim:Frontier) {
         val labels=listOf("ЖЕЛЕЗО","МЕДЬ","УГОЛЬ","СЛИТКИ","ШЕСТЕРНИ")
         for(j in totals.indices) {
             val left=8+j*181
-            sprite(when(j){3->15;4->14;else->5+j},left+31,33,54)
+            if(j<3) outcrop(quarryGoods[j+1],left+31,33,48)
+            else sprite(if(j==3) 15 else 14,left+31,33,54)
             text(labels[j],left+114,18,11,pale)
             text(totals[j].toString(),left+114,44,19,if(j>=3) gold else Color.WHITE)
             box(left+177,12,2,43,border)
