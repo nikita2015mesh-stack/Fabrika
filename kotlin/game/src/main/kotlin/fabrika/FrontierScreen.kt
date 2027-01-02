@@ -51,6 +51,21 @@ internal class FrontierScreen(val sim:Frontier) {
     private var moved=false
     private enum class Order { SCOUT, MINE, BUILD }
     private var order=Order.SCOUT
+    private var tool=-1
+    private var direction=0
+    private val grid=Color.valueOf("c1fddd52")
+    private val pad=Color.valueOf("132837d9")
+    fun select(k:Int) {
+        tool=k
+        order=Order.SCOUT
+        note=when(k) {
+            0 -> "КОСНИСЬ СТАНЦИИ ДЛЯ СНОСА И ВОЗВРАТА СТОИМОСТИ"
+            1,8 -> "ПОСТАВЬ БУР НА РУДУ / ЗАТЕМ ЛЕНТУ И ПЕЧЬ"
+            2 -> "ПОВТОРНОЕ КАСАНИЕ ПОВОРАЧИВАЕТ ЛЕНТУ"
+            6,7 -> "ПОВТОРНОЕ КАСАНИЕ ВКЛЮЧАЕТ ИЛИ ОСТАНАВЛИВАЕТ СТАНЦИЮ"
+            else -> Factory.names[k]+" / ВЫБЕРИ КЛЕТКУ"
+        }
+    }
     private var note="КАСАНИЕ - РАЗВЕДКА    /    РУДА - ДОБЫЧА    /    ТЯНИ КАРТУ"
     private fun sx(x:Float)=((x-cx)*size+600).roundToInt()
     private fun sy(y:Float)=((y-cy)*size+340).roundToInt()
@@ -89,6 +104,19 @@ internal class FrontierScreen(val sim:Frontier) {
         val y=(cy+(p.y-340)/size).roundToInt()
         if(x !in 0..255 || y !in 0..255) return
         var i=y*256+x
+        if(tool>=0) {
+            val result=g.stations.place(i,tool,direction,g.quarry)
+            note=result.ifEmpty {
+                g.save()
+                if(tool==0) "СНОС / ВЫБЕРИ КЛЕТКУ" else Factory.names[tool]+" / СЛИТКИ ${g.world.plates} / МОТОРЫ ${g.world.engines}"
+            }
+            return
+        }
+        if(g.stations.kind[i]>0) {
+            val k=g.stations.kind[i]
+            note=Factory.names[k]+" / "+if(Factory.process[k]!=null) "ВХОД ${g.stations.a[i]} / ${g.stations.b[i]}" else "ИЗМЕНИТЬ ЧЕРЕЗ СТАНЦИИ"
+            return
+        }
         if(order!=Order.BUILD && sim.ore[i]==0) {
             for(b in max(0,y-1)..min(255,y+2)) for(a in max(0,x-1)..min(255,x+1)) {
                 val j=b*256+a
@@ -99,8 +127,12 @@ internal class FrontierScreen(val sim:Frontier) {
                     size>=26 && dx<46 && abs(dy-size*.83f-10)<12) i=j
             }
         }
+        if(g.stations.deposit[i]!=0 && sim.ore[i]==0 && sim.seen[i]) {
+            note=Factory.goods[g.stations.deposit[i]]+" / ПОСТАВЬ БУР ЧЕРЕЗ СТАНЦИИ"
+            return
+        }
         if(order==Order.BUILD) {
-            note=g.quarry.build(i,g.world)
+            note=g.quarry.build(i,g.stations)
             if(g.quarry.furnace>=0) order=Order.SCOUT
             return
         }
@@ -336,6 +368,31 @@ internal class FrontierScreen(val sim:Frontier) {
         block(1059+sim.scout.x.toInt()/2,72+sim.scout.y.toInt()/2,3,3,mint)
     }
 
+    private fun FactoryGame.buildMenu() {
+        val quick=intArrayOf(1,2,3,4,5,12,0)
+        for((n,k) in quick.withIndex()) {
+            val x=8+100*n
+            box(x,612,95,101,if(tool==k) mint else border)
+            box(x+2,614,91,97,panel)
+            machine(k,x+47,648,62,if(Factory.rotary(k)) direction else 0)
+            text(Factory.names[k],x+47,687,10)
+            text(Factory.costs[k].toString(),x+47,704,10,gold)
+            hit(x,612,95,101) { select(k) }
+        }
+        btn(710,612,156,103,listOf("ВПРАВО","ВНИЗ","ВЛЕВО","ВВЕРХ")[direction]) { direction=(direction+1)%4 }
+        btn(869,612,165,103,"КАТАЛОГ") { screen="fieldCatalog" }
+        btn(1036,612,158,103,"ГОТОВО") {
+            tool=-1
+            note="ТЯНИ КАРТУ / КАСАНИЕ - РАЗВЕДКА / РУДА - ДОБЫЧА"
+        }
+        box(10,80,209,94,panel)
+        machine(tool,51,126,69,if(Factory.rotary(tool)) direction else 0)
+        text(Factory.names[tool],151,105,10,gold)
+        text("${Factory.costs[tool]} СЛ. ${Factory.motors[tool]} М.",151,132,10)
+        text("МОТОРЫ ${world.engines}",151,155,10,pale)
+        hit(10,80,209,94) {}
+    }
+
     fun draw(g:FactoryGame,dt:Float)=with(g) {
         clock+=dt
         box(0,0,1200,720,ink)
@@ -365,7 +422,13 @@ internal class FrontierScreen(val sim:Frontier) {
             val v=(i*3571 xor (y*113)) and 31
             when {
                 sim.terrain[i]==Frontier.WATER -> ripples(px,py,v)
+                stations.kind[i]!=0 -> Unit
                 m>0 -> sprite(4+m,px,py,(size*1.72f).toInt(),shadow=true)
+                stations.deposit[i]!=0 -> {
+                    val r=size.toInt()
+                    block(px,py,r,r,materialColor(stations.deposit[i]))
+                    sprite(5,px,py,r)
+                }
                 sim.terrain[i]==Frontier.ROCK -> sprite(10,px,py,(size*1.45f).toInt(),shadow=true)
                 sim.terrain[i]==Frontier.WOOD -> foliage(8+v%2,px,py,(size*(1.4f+v*.017f)).toInt(),wind(x,y))
                 sim.terrain[i]==0 && Frontier.distance(i,Frontier.BASE)>10 && v<4 ->
@@ -380,11 +443,24 @@ internal class FrontierScreen(val sim:Frontier) {
                 val left=sx(x-.5f); val top=sy(y-.5f)
                 box(left,top,sx(x+.5f)-left,sy(y+.5f)-top,fog)
             }
-            if(sim.ore[i]>0 && size>=26) {
+            if(tool>=0 && sim.passable(i) && Frontier.distance(i,Frontier.BASE)>2) {
+                val x0=sx(x-.5f); val y0=sy(y-.5f)
+                box(x0,y0,sx(x+.5f)-x0,1,grid)
+                box(x0,y0,1,sy(y+.5f)-y0,grid)
+            }
+            if(stations.deposit[i]>0 && stations.kind[i]==0 && size>=26) {
                 val px=sx(x.toFloat()); val py=sy(y.toFloat())-(size*.83f).toInt()-10
                 block(px,py,92,24,ink)
-                text(minerals[sim.ore[i]],px,py,12)
+                text(Factory.goods[stations.deposit[i]],px,py,11)
             }
+        }
+        for(y in rows) for(x in cols) {
+            val i=y*256+x
+            if(stations.kind[i]==0 || !sim.seen[i]) continue
+            val px=sx(x.toFloat()); val py=sy(y.toFloat())
+            val s=size.roundToInt()
+            block(px,py,s,s,pad)
+            station(i,px,py,s)
         }
         overlay(true)
         val scout=sim.scout
@@ -416,6 +492,12 @@ internal class FrontierScreen(val sim:Frontier) {
         box(0,574,1200,146,ink)
         box(0,574,1200,2,border)
         text(note,600,594,min(14,1140/note.length),pale)
+        if(tool>=0) {
+            buildMenu()
+            return@with
+        }
+        btn(10,80,195,58,"СТАРЫЕ ЛИНИИ") { screen="factory" }
+        btn(10,142,195,58,"ТАНКОВЫЙ ЦЕХ") { garage() }
         command(0,0,"БАЗА","К ЦЕНТРУ") { focus(128f,128f) }
         command(1,1,"РАЗВЕДЧИК","МАРШРУТ",order==Order.SCOUT) {
             order=Order.SCOUT; focus(scout.x,scout.y); note="ВЫБЕРИ ТОЧКУ ДЛЯ РАЗВЕДКИ"
@@ -435,6 +517,6 @@ internal class FrontierScreen(val sim:Frontier) {
                 focus(128f,128f)
             }
         }
-        command(4,12,"ФАБРИКА","В ЦЕХ >") { screen="factory" }
+        command(4,12,"СТАНЦИИ","СТРОИТЬ") { select(1) }
     }
 }

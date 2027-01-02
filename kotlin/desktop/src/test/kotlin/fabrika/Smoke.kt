@@ -217,7 +217,22 @@ fun main() {
             repeat(80) { game.renderFrame(.2f) }
             check(game.world.plates>13)
             frame("smelting")
-            tap(1080,685,"factory")
+            tap(1080,685,"frontier")
+            tap(840,260,"frontier")
+            tap(150,650,"frontier")
+            tap(880,260,"frontier")
+            tap(250,650,"frontier")
+            tap(920,260,"frontier")
+            val start=Frontier.BASE+6-512
+            check(game.stations.kind.slice(start..start+2)==listOf(1,2,3))
+            val stock=game.world.plates
+            repeat(15) { game.renderFrame(.2f) }
+            check(game.world.plates>stock)
+            frame("stations")
+            tap(910,655,"fieldCatalog")
+            tap(170,140,"frontier")
+            tap(1100,680,"frontier")
+            tap(95,105,"factory")
             game.world.plates=1000
             game.world.gears=100
             game.world.engines=100

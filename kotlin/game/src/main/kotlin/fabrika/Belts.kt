@@ -45,28 +45,33 @@ internal class Belts {
         ).forEachIndexed { y,row -> row.forEachIndexed { x,c -> pixels.drawPixel(x,y,colors[c.digitToIntOrNull()?:0]) } }
         rock=texture(pixels)
     }
-    fun draw(batch:SpriteBatch,x:Int,y:Int,d:Int,curve:Int) {
+    fun draw(batch:SpriteBatch,x:Int,y:Int,d:Int,curve:Int,size:Int=96) {
         batch.color=Color.WHITE
-        batch.draw(if(curve==0) straight else bend,x-48f,672f-y,48f,48f,96f,96f,1f,1f,-90f*d,
+        val r=size*.5f
+        batch.draw(if(curve==0) straight else bend,x-r,720-y-r,r,r,size.toFloat(),size.toFloat(),1f,1f,-90f*d,
             0,0,305,305,false,curve<0)
     }
     fun loads(batch:SpriteBatch,f:Factory,land:Int,scroll:Int,phase:Float) {
         for(i in land*50 until land*50+50) {
             if(f.cargo[i]==0 || !Factory.rotary(f.kind[i])) continue
-            val t=if(f.waiting[i]) 1f else phase
-            val curve=f.curve(i)
-            val a=t*PI.toFloat()/2
-            val dx=if(curve==0) 96*t-48 else 48*(1-cos(a))
-            val dy=curve*48*(1-sin(a))
-            val p=Shape.rotate(Vec(dx,dy),90*f.dir[i])
-            val x=68+i%10*96+p.x+land*FactoryMap.WIDTH-scroll
-            val y=592-i%50/10*96-p.y
-            batch.color=tint[f.material[i]]
-            batch.draw(rock,x-4,y,16f,13f)
-            batch.draw(rock,x-14,y-7,20f,16f)
-            batch.draw(rock,x,y-10,12f,10f)
-            if(f.cargo[i]>1) batch.draw(rock,x-12,y-13,11f,8f)
+            load(batch,f,i,68+i%10*96+land*FactoryMap.WIDTH-scroll,592-i%50/10*96,96,phase)
         }
+    }
+    fun load(batch:SpriteBatch,f:Factory,i:Int,cx:Int,cy:Int,size:Int,phase:Float) {
+        val t=if(f.waiting[i]) 1f else phase
+        val curve=f.curve(i)
+        val a=t*PI.toFloat()/2
+        val dx=if(curve==0) 96*t-48 else 48*(1-cos(a))
+        val dy=curve*48*(1-sin(a))
+        val p=Shape.rotate(Vec(dx,dy),90*f.dir[i])
+        val s=size/96f
+        val x=cx+p.x*s
+        val y=cy-p.y*s
+        batch.color=tint[f.material[i]]
+        batch.draw(rock,x-4*s,y,16*s,13*s)
+        batch.draw(rock,x-14*s,y-7*s,20*s,16*s)
+        batch.draw(rock,x,y-10*s,12*s,10*s)
+        if(f.cargo[i]>1) batch.draw(rock,x-12*s,y-13*s,11*s,8*s)
     }
     fun dispose() {
         straight.dispose(); bend.dispose(); rock.dispose()

@@ -3,7 +3,17 @@ package fabrika
 data class Recipe(val name: String, val cost: Int, val motors: Int, val left: Int,
                   val right: Int, val output: Int)
 
-class Factory {
+private class Inventory {
+    var plates=18
+    var gears=0
+    var engines=0
+    var precision=0
+    var alloy=0
+}
+
+class Factory private constructor(private val inventory:Inventory,private val map:Frontier?) {
+    constructor():this(Inventory(),null)
+    fun onMap(frontier:Frontier)=Factory(inventory,frontier)
     companion object {
         const val WIDTH = 10
         const val AREA = 50
@@ -86,15 +96,38 @@ class Factory {
         fun rotary(k: Int) = k in 1..2 || k in 4..5 || k == 8 || k in 10..11 || k >= 13
     }
 
-    var plates = 18
-    var gears = 0
-    var engines = 0
-    var precision = 0
-    var alloy = 0
+    var plates by inventory::plates
+    var gears by inventory::gears
+    var engines by inventory::engines
+    var precision by inventory::precision
+    var alloy by inventory::alloy
     var steps = 0
     var open = 1
     var surveyed = 1
-    val deposit = IntArray(AREA * regions.size).apply { for (i in listOf(11,12,31,32,37,38)) this[i] = 1 }
+    val deposit = if(map==null) IntArray(AREA * regions.size).apply {
+        for(i in listOf(11,12,31,32,37,38)) this[i]=1
+    } else IntArray(map.ore.size) { i ->
+        when(map.ore[i]) {
+            1 -> 1
+            2 -> 22
+            3 -> 23
+            else -> 0
+        }
+    }
+    init {
+        if(map!=null) {
+            // New seams are independent of the original terrain and saved truck destinations.
+            val rng=kotlin.random.Random(12305)
+            val extra=ores.filter { it !in listOf(1,22,23) }
+            repeat(1400) {
+                val i=rng.nextInt(deposit.size)
+                if(map.terrain[i]==0 && deposit[i]==0 && Frontier.distance(i,Frontier.BASE)>120)
+                    deposit[i]=extra[rng.nextInt(extra.size)]
+            }
+            deposit[Frontier.BASE+3-9*Frontier.N]=2
+            deposit[Frontier.BASE-6+8*Frontier.N]=3
+        }
+    }
     val kind = IntArray(deposit.size)
     val dir = IntArray(deposit.size)
     val cargo = IntArray(deposit.size)
@@ -104,7 +137,32 @@ class Factory {
     val b = IntArray(deposit.size)
     private val incoming = IntArray(deposit.size)
 
+    private val active=sortedSetOf<Int>()
+    private var cells=IntArray(0)
+    private val buffers get()=listOf(kind,dir,cargo,material,branch,a,b)
+
+    fun encodeStations():String {
+        val fields=buffers
+        return active.joinToString(";") { i -> "$i,"+fields.joinToString(",") { it[i].toString() } }
+    }
+
+    fun restoreStations(data:String) {
+        require(map!=null)
+        val fields=buffers
+        for(line in data.split(';')) {
+            if(line.isEmpty()) continue
+            val v=line.split(',').map { it.toInt() }
+            val i=v[0]
+            require(i in kind.indices && v.size==8 && v[1] in 1 until names.size && v[2] in 0..3 && v[4] in goods.indices)
+            fields.forEachIndexed { n,field -> field[i]=v[n+1] }
+            map.occupied[i]=kind[i]!=2
+            active.add(i)
+        }
+        cells=active.toIntArray()
+    }
+
     fun explore(): String {
+        check(map==null)
         if (open >= regions.size) return "ВСЕ УЧАСТКИ ОТКРЫТЫ"
         val capital = plates + kind.sumOf { costs[it] }
         if (surveyed == open) {
@@ -132,8 +190,24 @@ class Factory {
         return "УЧАСТОК ОТКРЫТ"
     }
 
+    internal fun nearStation(i:Int)=active.any { Frontier.distance(it,i)<=1 }
+
+    fun place(i:Int,tool:Int,direction:Int,quarry:Quarry):String {
+        val scene=checkNotNull(map)
+        if(i !in kind.indices || !scene.seen[i]) return "СНАЧАЛА РАЗВЕДАЙ ТЕРРИТОРИЮ"
+        if(tool!=0 && kind[i]==0) {
+            if(quarry.furnace>=0 && Frontier.distance(i,quarry.furnace)<=1) return "ЗДЕСЬ ПЛАВИЛЬНЯ"
+            if(tool!=2 && (scene.scout.uses(i) || quarry.uses(i))) return "ЗАНЯТО ТЕХНИКОЙ ИЛИ МАРШРУТОМ"
+        }
+        return build(i,tool,direction)
+    }
+
     fun build(i: Int, tool: Int, direction: Int = 0): String {
-        if (i !in 0 until open * AREA) return "УЧАСТОК ЗАКРЫТ"
+        if(i !in kind.indices || map==null && i>=open*AREA) return "УЧАСТОК ЗАКРЫТ"
+        if(map!=null && tool!=0) {
+            if(!map.seen[i]) return "СНАЧАЛА РАЗВЕДАЙ ТЕРРИТОРИЮ"
+            if(kind[i]==0 && !map.passable(i) || Frontier.distance(i,Frontier.BASE)<=2) return "ЗДЕСЬ СТРОИТЬ НЕЛЬЗЯ"
+        }
         require(tool in names.indices && direction in 0..3)
         val old = kind[i]
         when {
@@ -151,12 +225,22 @@ class Factory {
         engines += motors[old] - motors[tool]
         waiting[i] = false
         kind[i] = tool
+        if(map!=null) {
+            map.occupied[i]=tool!=0 && tool!=2
+            if(tool==0) active.remove(i) else active.add(i)
+            cells=active.toIntArray()
+        }
         dir[i] = direction
         for (buffer in listOf(a,b,material,cargo,branch)) buffer[i] = 0
         return ""
     }
 
-    fun next(i: Int, turn: Int = 0): Int = when ((dir[i] + turn) % 4) {
+    fun next(i: Int, turn: Int = 0): Int = if(map!=null) when((dir[i]+turn)%4) {
+        0 -> if(i%Frontier.N<Frontier.N-1) i+1 else -1
+        1 -> if(i+Frontier.N<kind.size) i+Frontier.N else -1
+        2 -> if(i%Frontier.N>0) i-1 else -1
+        else -> if(i>=Frontier.N) i-Frontier.N else -1
+    } else when ((dir[i] + turn) % 4) {
         0 -> if (i % WIDTH < WIDTH - 1) i + 1 else if (i / AREA + 1 < open) i + AREA - WIDTH + 1 else -1
         1 -> if (i % AREA < AREA - WIDTH) i + WIDTH else -1
         2 -> if (i % WIDTH > 0) i - 1 else if (i >= AREA) i - AREA + WIDTH - 1 else -1
@@ -175,8 +259,8 @@ class Factory {
 
     fun tick() {
         steps++
-        incoming.fill(0)
-        val cells = 0 until open * AREA
+        if(map==null && cells.size!=open*AREA) cells=IntArray(open*AREA) { it }
+        for(i in cells) incoming[i]=0
         for (i in cells) {
             val k = kind[i]
             when (k) {

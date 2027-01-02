@@ -33,6 +33,8 @@ class FactoryGame(private val preferencesName:String="factory-kotlin-v1") : ktx.
     val samples = List(5) { Plan.sample(it) }
     var screen = "frontier"
     val frontier=Frontier()
+    lateinit var stations:Factory
+        private set
     val quarry=Quarry(frontier)
     private lateinit var field:FrontierScreen
     private val combat = CombatScreen()
@@ -70,6 +72,10 @@ class FactoryGame(private val preferencesName:String="factory-kotlin-v1") : ktx.
         white = Texture(com.badlogic.gdx.graphics.glutils.PixmapTextureData(pixel,pixel.format,false,false,true))
         field=FrontierScreen(frontier)
         restore()
+        stations=world.onMap(frontier)
+        stations.restoreStations(Gdx.app.getPreferences(preferencesName).getString("stations",""))
+        frontier.restore(Gdx.app.getPreferences(preferencesName).getString("frontier",""))
+        quarry.restore(Gdx.app.getPreferences(preferencesName).getString("quarry",""))
         Gdx.input.inputProcessor = object : InputAdapter() {
             override fun touchDown(x: Int, y: Int, pointer: Int, button: Int): Boolean {
                 val p = view.unproject(Vector2(x.toFloat(),y.toFloat()))
@@ -154,6 +160,11 @@ class FactoryGame(private val preferencesName:String="factory-kotlin-v1") : ktx.
     private fun formula(r:Recipe) = goods[r.left]+(if (r.right==0) "" else " + "+goods[r.right])+" > "+goods[r.output]
 
     private fun choose(k:Int) {
+        if(screen=="fieldCatalog") {
+            field.select(k)
+            screen="frontier"
+            return
+        }
         screen="factory"
         tool=k
         page=k/11
@@ -195,7 +206,7 @@ class FactoryGame(private val preferencesName:String="factory-kotlin-v1") : ktx.
                 text(label,x+237,y+95,minOf(12,265/label.length),hint)
             }
         }
-        btn(20,630,360,70,"< ФАБРИКА") { screen="factory" }
+        btn(20,630,360,70,if(screen=="fieldCatalog") "< КАРТА" else "< ФАБРИКА") { screen=if(screen=="fieldCatalog") "frontier" else "factory" }
         btn(400,630,360,70,"СНОС") { choose(0) }
         text("${world.plates} СЛ.  ${world.engines} М.",970,665,14,gold)
     }
@@ -238,7 +249,32 @@ class FactoryGame(private val preferencesName:String="factory-kotlin-v1") : ktx.
             n%4*313+4,n/4*313+4,305,305,false,false)
     }
 
-    private fun machine(k:Int,x:Int,y:Int,size:Int,d:Int=0,frame:Int=0,enabled:Boolean=true) {
+    internal fun materialColor(m:Int)=belts.color(m)
+    private fun Factory.animationFrame(i:Int,k:Int,enabled:Boolean):Int {
+        val running=enabled && when(k) {
+            1,8 -> cargo[i]==0
+            2,4,5 -> cargo[i]>0 && !waiting[i]
+            3,9,12 -> cargo[i]>0
+            6 -> plates>=4
+            7 -> precision>0 || gears>=2 && plates>=2
+            else -> Factory.process[k]?.let { cargo[i]==0 && a[i]>0 && (it.right==0 || b[i]>0) } ?: false
+        }
+        return if(running) (phase*4).toInt() else 0
+    }
+
+    internal fun station(i:Int,x:Int,y:Int,size:Int) = with(stations) {
+        val k=kind[i]
+        val enabled=k !in 6..7 || branch[i]==0
+        val frame=animationFrame(i,k,enabled)
+        if(k==2) {
+            val bend=curve(i)
+            belts.draw(batch,x,y,dir[i],bend,size)
+            if(bend==0) art.show(batch,k,x,y,size,dir[i],frame)
+        } else machine(k,x,y,size,dir[i],frame,enabled)
+        if(cargo[i]>0 && Factory.rotary(k)) belts.load(batch,this,i,x,720-y,size,phase)
+    }
+
+    internal fun machine(k:Int,x:Int,y:Int,size:Int,d:Int=0,frame:Int=0,enabled:Boolean=true) {
         val color=if(enabled) Color.WHITE else Color.GRAY
         if(k<10) tile(if(k==0) 15 else k-1,x,y,size,d,color)
         batch.color=color
@@ -254,6 +290,7 @@ class FactoryGame(private val preferencesName:String="factory-kotlin-v1") : ktx.
         if (phase >= 1f) {
             phase--
             world.tick()
+            stations.tick()
             if (world.steps % 16 == 0) save()
         }
         ScreenUtils.clear(0.04f,0.08f,0.13f,1f)
@@ -263,7 +300,7 @@ class FactoryGame(private val preferencesName:String="factory-kotlin-v1") : ktx.
         when (screen) {
             "frontier" -> field.draw(this,if(paused) 0f else dt)
             "factory" -> factory()
-            "catalog" -> catalog()
+            "catalog","fieldCatalog" -> catalog()
             "voxels" -> lab.draw(this,dt)
             "arena" -> combat.draw(this,dt)
             "city" -> streets.draw(this,dt)
@@ -294,15 +331,7 @@ class FactoryGame(private val preferencesName:String="factory-kotlin-v1") : ktx.
                         box(x-47,y-47,94,94,if (deposit[i]>0) teal else panel)
                         tile(if (deposit[i]>0) 10 else 9,x,y,93,0,if (deposit[i]==1) gold else if(deposit[i]>0) belts.color(deposit[i]) else regionColors[land])
                         val enabled=k !in 6..7 || branch[i]==0
-                        val running=enabled && when(k) {
-                            1,8 -> cargo[i]==0
-                            2,4,5 -> cargo[i]>0 && !waiting[i]
-                            3,9,12 -> cargo[i]>0
-                            6 -> plates>=4
-                            7 -> precision>0 || gears>=2 && plates>=2
-                            else -> Factory.process[k]?.let { cargo[i]==0 && a[i]>0 && (it.right==0 || b[i]>0) } ?: false
-                        }
-                        val frame=if(running) (phase*4).toInt() else 0
+                        val frame=animationFrame(i,k,enabled)
                         if (k==2) {
                             belts.draw(batch,x,y,dir[i],curve(i))
                             if(curve(i)==0) art.show(batch,k,x,y,96,dir[i],frame)
@@ -369,6 +398,7 @@ class FactoryGame(private val preferencesName:String="factory-kotlin-v1") : ktx.
             prefs.putString("stats",listOf(plates,gears,engines,precision,alloy,steps,open,surveyed).joinToString(","))
             buffers.forEachIndexed { i, values -> prefs.putString("cells$i",values.joinToString(",")) }
         }
+        if(::stations.isInitialized) prefs.putString("stations",stations.encodeStations())
         prefs.putString("frontier",frontier.encode())
         prefs.putString("quarry",quarry.encode())
         prefs.putString("workshop",shop.encode())
@@ -377,8 +407,6 @@ class FactoryGame(private val preferencesName:String="factory-kotlin-v1") : ktx.
 
     private fun restore() {
         val prefs = Gdx.app.getPreferences(preferencesName)
-        frontier.restore(prefs.getString("frontier",""))
-        quarry.restore(prefs.getString("quarry",""))
         if (prefs.contains("workshop")) shop = Workshop.decode(prefs.getString("workshop"))
         if (!prefs.contains("stats")) {
             val file = Gdx.files.local("fabrika-v2.bin")
