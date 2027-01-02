@@ -8,6 +8,7 @@ import com.badlogic.gdx.utils.ScreenUtils
 import com.badlogic.gdx.utils.viewport.FitViewport
 
 class FactoryGame(private val preferencesName:String="factory-kotlin-v1") : ktx.app.KtxApplicationAdapter {
+    var openChat: (() -> Unit)? = null
     internal val displayPrefs get() = Gdx.app.getPreferences("$preferencesName-display")
     var world = Factory()
     private val lab by lazy { VoxelLab() }

@@ -504,6 +504,7 @@ internal class FrontierScreen(val sim:Frontier) {
             return@with
         }
         btn(10,80,195,58,"ТАНКОВЫЙ ЦЕХ") { garage() }
+        openChat?.let { btn(210,80,160,58,"ChatGPT",it) }
         command(0,0,"БАЗА","К ЦЕНТРУ") { focus(128f,128f) }
         command(1,1,"РАЗВЕДЧИК","МАРШРУТ",order==Order.SCOUT) {
             order=Order.SCOUT; focus(scout.x,scout.y); note="ВЫБЕРИ ТОЧКУ ДЛЯ РАЗВЕДКИ"

@@ -8,7 +8,14 @@ import fabrika.FactoryGame
 class MainActivity : AndroidApplication() {
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
-        initialize(FactoryGame(), AndroidApplicationConfiguration().apply {
+        val game = FactoryGame().apply {
+            openChat = {
+                runOnUiThread {
+                    startActivity(android.content.Intent(this@MainActivity, ChatActivity::class.java))
+                }
+            }
+        }
+        initialize(game, AndroidApplicationConfiguration().apply {
             useGL30 = true
             useImmersiveMode = true
             useAccelerometer = false
