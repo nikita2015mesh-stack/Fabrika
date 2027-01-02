@@ -261,7 +261,7 @@ class FactoryGame(private val preferencesName:String="factory-kotlin-v1") : ktx.
         batch.begin()
         hits.clear()
         when (screen) {
-            "frontier" -> field.draw(this)
+            "frontier" -> field.draw(this,if(paused) 0f else dt)
             "factory" -> factory()
             "catalog" -> catalog()
             "voxels" -> lab.draw(this,dt)

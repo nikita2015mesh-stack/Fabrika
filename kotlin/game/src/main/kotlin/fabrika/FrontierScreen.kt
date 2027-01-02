@@ -20,7 +20,12 @@ internal class FrontierScreen(val sim:Frontier) {
     private val shade=Color.valueOf("06131866")
     private val meadow=Color.valueOf("c3d6c6")
     private val landscape=Landscape()
-    private val wave=Color.valueOf("468b94")
+    private val wave=Color.valueOf("80dfe6")
+    private val blade=Color.valueOf("99bb41")
+    private val sun=Color.valueOf("d4df68")
+    private val ember=Color.valueOf("ff8434")
+    private val smoke=Color.valueOf("c8c0aa")
+    private val pulse=Color(mint)
     private val selected=Color.valueOf("214953")
     private val border=Color.valueOf("365263")
     private val glow=Color.valueOf("ffec94")
@@ -111,6 +116,68 @@ internal class FrontierScreen(val sim:Frontier) {
         note=if(sim.scoutTo(i)) "РАЗВЕДЧИК  >  $x / $y" else "НЕТ ПРОХОДА / ВЫБЕРИ ДРУГУЮ ТОЧКУ"
     }
     private fun FactoryGame.block(x:Int,y:Int,w:Int,h:Int,c:Color)=box(x-w/2,y-h/2,w,h,c)
+    // Each gust travels across world coordinates, independent of the camera.
+    private fun wind(x:Int,y:Int):Float {
+        val t=clock*2.1f-x*.48f-y*.21f
+        return (.6f+.4f*sin(t*.43f))*(sin(t)+.33f*sin(2.4f*t+y))
+    }
+
+    private fun FactoryGame.foliage(id:Int,x:Int,y:Int,s:Int,gust:Float) {
+        val r=s*.5f
+        val u=id%4*313+3
+        val v=id/4*313+2
+        batch.color=shade
+        batch.draw(sprites,x-r+2,720-y-r-s*.09f,s.toFloat(),s.toFloat(),u,v,307,309,false,false)
+        batch.color=Color.WHITE
+        batch.draw(sprites,x-r,720-y-r,r,s*.12f,s.toFloat(),s.toFloat(),1f,1f,
+            -gust*if(id==11) 10f else 4f,u,v,307,309,false,false)
+    }
+
+    private fun FactoryGame.grassTuft(px:Int,py:Int,gust:Float) {
+        for(j in -1..1) {
+            val h=size*(.18f-.04f*abs(j))
+            val tilt=gust*.45f+j*.52f
+            shard(px+j*size*.05f+sin(tilt)*h*.5f,py-cos(tilt)*h*.5f,
+                max(1f,size*.044f),h,-tilt*57.296f,if(j==0) sun else blade)
+        }
+    }
+
+    private fun FactoryGame.ripples(px:Int,py:Int,v:Int) {
+        val p=(clock*.58f+v*.317f)%1f
+        val x=px+size*(p-.5f)*.57f
+        val y=py+size*.22f*sin(v*1.7f+clock*.95f)
+        val width=size*.36f*sin(PI.toFloat()*p)
+        wave.a=.8f*sin(PI.toFloat()*p)
+        shard(x,y,width,2f,0f,wave)
+        shard(x+width*.52f,y+4,width*.5f,1.5f,0f,wave)
+        if(v%4==0) {
+            val t=(clock*.42f+v*.21f)%1f
+            wave.a=(1-t)*.65f
+            for(i in 0..15) {
+                val a=i*PI.toFloat()/8
+                shard(px+size*.44f*t*cos(a),py+size*.24f*t*sin(a),2f,2f,0f,wave)
+            }
+        }
+    }
+
+    private fun FactoryGame.smelting(x:Int,y:Int) {
+        for(i in 0..11) {
+            val t=(clock*.54f+i*.083333f)%1f
+            val dx=size*((i%3-1)*.52f+.48f*t+sin(clock*2+i)*.12f*t)
+            val h=size*(.15f+.46f*t)
+            smoke.a=.42f*(1-t)
+            shard(x+dx,y-size*(.74f+t*1.25f),h,h*.79f,15f*t,smoke)
+        }
+        for(i in 0..8) {
+            val t=(clock*1.4f+i*.236f)%1f
+            shard(x+sin(i*17f)*size*.6f*t,y+size*(.15f-t*.94f),3f*(1-t),4f*(1-t),
+                i*34f,if(i%2==0) glow else ember)
+        }
+        ember.a=.5f+.35f*sin(clock*13f)
+        block(x,y+(size*.74f).toInt(),size.toInt()/4,5,ember)
+        ember.a=1f
+    }
+
     private fun FactoryGame.vehicle(unit:Frontier.Rover,id:Int,offset:Int=0,cargo:Int=0) {
         val x=sx(unit.x)+offset
         val y=sy(unit.y)+abs(offset)
@@ -129,10 +196,12 @@ internal class FrontierScreen(val sim:Frontier) {
     private fun FactoryGame.industry() {
         val q=quarry
         sprite(0,sx(128f),sy(128f),(size*3.5f).toInt(),shadow=true)
+        pulse.a=.5f+.5f*sin(clock*3f)
+        block(sx(128f),sy(128f)-(size*.51f).toInt(),max(3,(size*.21f).toInt()),4,pulse)
         if(q.furnace>=0) {
             val x=sx((q.furnace%256).toFloat()); val y=sy((q.furnace/256).toFloat())
             sprite(4,x,y,(size*2).toInt(),shadow=true)
-            block(x,y+(size*.74f).toInt(),size.toInt()/5,3,if(clock%1<.5f) gold else glow)
+            if(q.stock[if(q.copper) 2 else 1]>=2 && q.stock[3]>0) smelting(x,y)
         }
         vehicle(q.shovel,2)
         for((n,t) in q.trucks.withIndex()) {
@@ -171,8 +240,8 @@ internal class FrontierScreen(val sim:Frontier) {
         block(1059+sim.scout.x.toInt()/2,72+sim.scout.y.toInt()/2,3,3,mint)
     }
 
-    fun draw(g:FactoryGame)=with(g) {
-        clock+=com.badlogic.gdx.Gdx.graphics.deltaTime
+    fun draw(g:FactoryGame,dt:Float)=with(g) {
+        clock+=dt
         box(0,0,1200,720,ink)
         val rows=max(0,(cy-340/size).toInt()-1)..min(255,(cy+340/size).toInt()+1)
         val cols=max(0,(cx-600/size).toInt()-1)..min(255,(cx+600/size).toInt()+1)
@@ -199,12 +268,13 @@ internal class FrontierScreen(val sim:Frontier) {
             val m=sim.ore[i]
             val v=(i*3571 xor (y*113)) and 31
             when {
-                sim.terrain[i]==Frontier.WATER -> block(px,py+(sin(clock*1.6f+i)*3).toInt(),size.toInt()/4,2,wave)
+                sim.terrain[i]==Frontier.WATER -> ripples(px,py,v)
                 m>0 -> sprite(4+m,px,py,(size*1.72f).toInt(),shadow=true)
                 sim.terrain[i]==Frontier.ROCK -> sprite(10,px,py,(size*1.45f).toInt(),shadow=true)
-                sim.terrain[i]==Frontier.WOOD -> sprite(8+v%2,px,py,(size*(1.4f+v*.017f)).toInt(),shadow=true)
+                sim.terrain[i]==Frontier.WOOD -> foliage(8+v%2,px,py,(size*(1.4f+v*.017f)).toInt(),wind(x,y))
                 sim.terrain[i]==0 && Frontier.distance(i,Frontier.BASE)>10 && v<4 ->
-                    sprite(if(v==0) 9 else 11,px,py,if(v==0) size.toInt() else size.toInt()*2/3)
+                    foliage(if(v==0) 9 else 11,px,py,if(v==0) size.toInt() else size.toInt()*2/3,wind(x,y))
+                v in 4..11 && size>=24 -> grassTuft(px,py,wind(x,y))
             }
         }
         for(y in rows) for(x in cols) {
