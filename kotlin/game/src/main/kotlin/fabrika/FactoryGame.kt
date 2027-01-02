@@ -33,6 +33,7 @@ class FactoryGame(private val preferencesName:String="factory-kotlin-v1") : ktx.
     val samples = List(5) { Plan.sample(it) }
     var screen = "frontier"
     val frontier=Frontier()
+    val quarry=Quarry(frontier)
     private lateinit var field:FrontierScreen
     private val combat = CombatScreen()
     private val streets = CityScreen()
@@ -127,7 +128,7 @@ class FactoryGame(private val preferencesName:String="factory-kotlin-v1") : ktx.
                             "ПОВТОРНЫЙ ТАП ПОВОРАЧИВАЕТ / ТЯНИ КАРТУ ПАЛЬЦЕМ"
                         }
                     }
-                } else if(screen=="frontier") field.up(p.set(p.x,720-p.y))
+                } else if(screen=="frontier") field.up(p.set(p.x,720-p.y),this@FactoryGame)
                 else studio.up(p.set(p.x,720-p.y))
                 return true
             }
@@ -249,7 +250,7 @@ class FactoryGame(private val preferencesName:String="factory-kotlin-v1") : ktx.
     override fun render() = renderFrame(Gdx.graphics.deltaTime.coerceAtMost(0.25f))
 
     fun renderFrame(dt:Float) {
-        if(!paused) { phase += dt*1.6f; frontier.step(dt) }
+        if(!paused) { phase += dt*1.6f; frontier.step(dt); quarry.step(dt,world) }
         if (phase >= 1f) {
             phase--
             world.tick()
@@ -277,7 +278,7 @@ class FactoryGame(private val preferencesName:String="factory-kotlin-v1") : ktx.
     private val bounds=com.badlogic.gdx.math.Rectangle()
     private fun factory() {
         with(world) {
-            text("СЛИТКИ $plates   ШЕСТЕРНИ $gears   МОТОРЫ $engines   СПЛАВ $alloy   ШЕСТ.+ $precision",600,22,16,gold)
+            text("СЛИТКИ $plates   ШЕСТЕРНИ $gears   МОТОРЫ $engines   СПЛАВ $alloy   ШЕСТ.+ $precision",666,22,14,gold)
             text(message,600,54,minOf(13,1160/maxOf(1,message.length)),hint)
             val first=map.scroll/FactoryMap.WIDTH
             val last=(map.scroll+FactoryMap.WIDTH-1)/FactoryMap.WIDTH
@@ -369,6 +370,7 @@ class FactoryGame(private val preferencesName:String="factory-kotlin-v1") : ktx.
             buffers.forEachIndexed { i, values -> prefs.putString("cells$i",values.joinToString(",")) }
         }
         prefs.putString("frontier",frontier.encode())
+        prefs.putString("quarry",quarry.encode())
         prefs.putString("workshop",shop.encode())
         prefs.flush()
     }
@@ -376,6 +378,7 @@ class FactoryGame(private val preferencesName:String="factory-kotlin-v1") : ktx.
     private fun restore() {
         val prefs = Gdx.app.getPreferences(preferencesName)
         frontier.restore(prefs.getString("frontier",""))
+        quarry.restore(prefs.getString("quarry",""))
         if (prefs.contains("workshop")) shop = Workshop.decode(prefs.getString("workshop"))
         if (!prefs.contains("stats")) {
             val file = Gdx.files.local("fabrika-v2.bin")

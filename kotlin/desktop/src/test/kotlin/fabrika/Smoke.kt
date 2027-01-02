@@ -195,9 +195,21 @@ fun main() {
             pan.touchUp(390,250,0,0)
             check(!game.frontier.scout.moving)
             tap(100,680,"frontier")
-            tap(810,285,"frontier")
+            tap(920,340,"frontier")
             check(game.frontier.scout.moving)
             frame("route")
+            tap(840,260,"frontier")
+            check(game.quarry.site==Frontier.BASE+6-512)
+            repeat(60) { game.renderFrame(.2f) }
+            check(game.quarry.stock[1]>0)
+            tap(820,680,"frontier")
+            tap(760,340,"frontier")
+            check(game.quarry.furnace>=0)
+            frame("mining")
+            tap(480,140,"frontier")
+            repeat(80) { game.renderFrame(.2f) }
+            check(game.world.plates>13)
+            frame("smelting")
             tap(1080,685,"factory")
             game.world.plates=1000
             game.world.gears=100

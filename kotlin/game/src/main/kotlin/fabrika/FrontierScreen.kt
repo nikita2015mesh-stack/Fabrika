@@ -1,10 +1,8 @@
 package fabrika
 
 import com.badlogic.gdx.graphics.*
-import com.badlogic.gdx.graphics.glutils.PixmapTextureData
 import com.badlogic.gdx.math.Vector2
 import kotlin.math.*
-import kotlin.random.Random
 
 internal class FrontierScreen(val sim:Frontier) {
     private val ink=Color.valueOf("09161f")
@@ -15,51 +13,45 @@ internal class FrontierScreen(val sim:Frontier) {
     private val gold=Color.valueOf("ffbf48")
     private val pale=Color.valueOf("c2d7dd")
     private val minerals=listOf("","ЖЕЛЕЗО","МЕДЬ","УГОЛЬ")
-    private val colors=listOf(ink,Color.valueOf("bedafa"),Color.valueOf("ff8751"),Color.valueOf("425064"))
-    private val pixels=Pixmap(256,64,Pixmap.Format.RGBA8888)
-    private val atlas:Texture
-    init {
-        val rng=Random(178)
-        for(t in 0..3) for(v in 0..15) {
-            val x=v*16
-            val y=t*16
-            fun rect(a:Int,b:Int,w:Int,h:Int,c:Int) {
-                pixels.setColor((c shl 8) or 255)
-                pixels.fillRectangle(x+a,y+b,w,h)
-            }
-            val base=when(t) { 1->0x245564; 2->0x666860; else->0x657747 }
-            rect(0,0,16,16,base)
-            repeat(44) {
-                rect(rng.nextInt(13),rng.nextInt(16),rng.nextInt(1,5),1,
-                    base+rng.nextInt(-11,12)*0x010101)
-            }
-            when(t) {
-                1 -> repeat(3) { rect(rng.nextInt(11),rng.nextInt(16),4,1,0x498190) }
-                2 -> repeat(6) {
-                    val a=rng.nextInt(10); val b=rng.nextInt(10)
-                    rect(a,b+1,7,5,0x363f40); rect(a,b,6,4,0x89887a); rect(a+1,b,4,1,0xb7b09d)
-                }
-                else -> repeat(if(t==3) 5 else if(v==0) 1 else 0) {
-                    val a=rng.nextInt(9); val b=rng.nextInt(8)
-                    rect(a+1,b+3,7,6,0x394b31); rect(a,b+2,7,5,0x1d4834)
-                    rect(a+1,b,5,6,0x306139); rect(a+1,b+1,4,2,0x55823e)
-                }
-            }
-        }
-        atlas=Texture(PixmapTextureData(pixels,pixels.format,false,false,true))
+    private val sprites=Texture(com.badlogic.gdx.Gdx.files.internal("frontier.png"),true).apply {
+        setFilter(Texture.TextureFilter.MipMapLinearLinear,Texture.TextureFilter.Linear)
     }
-    fun dispose() { atlas.dispose(); pixels.dispose() }
+    private val grass=Texture("meadow.png")
+    private val shade=Color.valueOf("06131866")
+    private val meadow=Color.valueOf("c3d6c6")
+    private val lake=Color.valueOf("185568")
+    private val wave=Color.valueOf("468b94")
+    private val selected=Color.valueOf("214953")
+    private val border=Color.valueOf("365263")
+    private val glow=Color.valueOf("ffec94")
+    private var clock=0f
+    fun dispose() { sprites.dispose(); grass.dispose() }
+
+    private fun FactoryGame.sprite(id:Int,x:Int,y:Int,s:Int,angle:Float=0f,shadow:Boolean=false) {
+        val r=s*.5f
+        val u=id%4*313+3
+        val v=id/4*313+2
+        fun drawAt(dy:Int,c:Color) {
+            batch.color=c
+            batch.draw(sprites,x-r,720-y-r-dy,r,r,s.toFloat(),s.toFloat(),1f,1f,angle,
+                u,v,307,309,false,false)
+        }
+        if(shadow) drawAt(s/12,shade)
+        drawAt(0,Color.WHITE)
+    }
     private var cx=128f
     private var cy=128f
-    private var size=35f
+    private var size=40f
     private var start:Vector2?=null
     private var moved=false
-    private var note="КАСАНИЕ - МАРШРУТ    /    ТЯНИ КАРТУ    /    ДВА ПАЛЬЦА - МАСШТАБ"
+    private enum class Order { SCOUT, MINE, BUILD }
+    private var order=Order.SCOUT
+    private var note="КАСАНИЕ - РАЗВЕДКА    /    РУДА - ДОБЫЧА    /    ТЯНИ КАРТУ"
     private fun sx(x:Float)=((x-cx)*size+600).roundToInt()
-    private fun sy(y:Float)=((y-cy)*size+355).roundToInt()
+    private fun sy(y:Float)=((y-cy)*size+340).roundToInt()
     private fun focus(x:Float,y:Float) {
         cx=x.coerceIn(600/size-.5f,255.5f-600/size)
-        cy=y.coerceIn(298/size-.5f,255.5f-298/size)
+        cy=y.coerceIn(270/size-.5f,255.5f-232/size)
     }
     fun zoom(f:Float) {
         size=(size*f).coerceIn(15f,64f)
@@ -67,7 +59,8 @@ internal class FrontierScreen(val sim:Frontier) {
     }
     fun cancel() { start=null }
     fun down(p:Vector2) {
-        if(p.y !in 57f..648f) return
+        if(p.y !in 69f..574f) return
+        if(p.x in 1054f..1192f && p.y in 74f..205f) { focus((p.x-1059)*2,(p.y-72)*2); return }
         start=p.cpy()
         moved=false
     }
@@ -83,100 +76,192 @@ internal class FrontierScreen(val sim:Frontier) {
         moved=true
         focus(cx+(prev.x-p.x)/size,cy+(prev.y-p.y)/size)
     }
-    fun up(p:Vector2) {
+    fun up(p:Vector2,g:FactoryGame) {
         val origin=start ?: return
         cancel()
         if(moved || origin.dst(p)>=8) return
         val x=(cx+(p.x-600)/size).roundToInt()
-        val y=(cy+(p.y-355)/size).roundToInt()
+        val y=(cy+(p.y-340)/size).roundToInt()
         if(x !in 0..255 || y !in 0..255) return
         val i=y*256+x
+        if(order==Order.BUILD) {
+            note=g.quarry.build(i,g.world)
+            if(g.quarry.furnace>=0) order=Order.SCOUT
+            return
+        }
+        if(order==Order.MINE || (sim.seen[i] && sim.ore[i]!=0)) {
+            note=when {
+                !sim.seen[i] || sim.ore[i]==0 -> "КОСНИСЬ ОТКРЫТОГО МЕСТОРОЖДЕНИЯ"
+                g.quarry.assign(i) -> "ДОБЫЧА / ${minerals[sim.ore[i]]} / САМОСВАЛЫ ВЫЕХАЛИ"
+                else -> "СНАЧАЛА РАЗВЕДАЙ ПУТЬ ДО МЕСТОРОЖДЕНИЯ"
+            }
+            order=Order.SCOUT
+            return
+        }
         note=if(sim.scoutTo(i)) "РАЗВЕДЧИК  >  $x / $y" else "НЕТ ПРОХОДА / ВЫБЕРИ ДРУГУЮ ТОЧКУ"
     }
     private fun FactoryGame.block(x:Int,y:Int,w:Int,h:Int,c:Color)=box(x-w/2,y-h/2,w,h,c)
-    private fun FactoryGame.base() {
-        val x=sx(128f); val y=sy(128f); val r=size.toInt()
-        block(x,y,3*r,3*r,ink)
-        block(x,y,3*r-4,3*r-4,steel)
-        for(d in listOf(-1,1)) {
-            block(x+d*r,y,r-4,3*r-8,panel)
-            for(j in -2..2) block(x+d*r,y+j*r/2,r-9,r/3,steel)
-            block(x+d*r,y-r,5,5,mint)
-        }
-        block(x,y,r+6,3*r-8,ink)
-        block(x,y-r/3,r,2*r,gold)
-        block(x,y-r/3,r-6,r,ink)
-        block(x,y-r/3,5,r-8,mint)
-        block(x,y-r/3,r-8,5,mint)
-        for(j in 0..2) block(x,y+r-j*r/5,r-4,2,pale)
-        text("БАЗА",x,y-r*3/2-12,11)
-    }
-    private fun FactoryGame.vehicle(unit:Frontier.Rover,c:Color,selected:Boolean) {
-        val x=sx(unit.x); val y=sy(unit.y)
-        val r=max(9,(size*.42f).toInt())
+    private fun FactoryGame.vehicle(unit:Frontier.Rover,id:Int,offset:Int=0,cargo:Int=0) {
+        val x=sx(unit.x)+offset
+        val y=sy(unit.y)+abs(offset)
+        val r=(size*if(id==2) 1.94f else 1.58f).toInt()
         val angle=when(unit.next-unit.cell) { 1->-90f; -1->90f; 256->180f; else->0f }
-        fun part(w:Float,h:Float,color:Color)=shard(x.toFloat(),y.toFloat(),w*r,h*r,angle,color)
-        if(selected) {
-            block(x,y+r+5,r*2,2,c)
-            block(x,y-r-5,r*2,2,c)
+        if(id==1 && order==Order.SCOUT || id==2 && order==Order.MINE) {
+            for(a in listOf(-1,1)) for(b in listOf(-1,1)) {
+                block(x+a*(r/2-5),y+b*r/2,12,3,mint)
+                block(x+a*r/2,y+b*(r/2-5),3,12,mint)
+            }
         }
-        part(1.7f,1.9f,ink); part(1.1f,2.1f,c); part(.8f,1.3f,panel); part(.4f,.55f,Color.WHITE)
-        if(unit.moving) block(x+(unit.next%256-unit.cell%256)*r,y+(unit.next/256-unit.cell/256)*r,5,5,gold)
+        sprite(id,x,y,r,angle,true)
+        if(cargo>0) sprite(4+cargo,x,y,r/2)
     }
+
+    private fun FactoryGame.industry() {
+        val q=quarry
+        sprite(0,sx(128f),sy(128f),(size*3.5f).toInt(),shadow=true)
+        if(q.furnace>=0) {
+            val x=sx((q.furnace%256).toFloat()); val y=sy((q.furnace/256).toFloat())
+            sprite(4,x,y,(size*2).toInt(),shadow=true)
+            block(x,y+(size*.74f).toInt(),size.toInt()/5,3,if(clock%1<.5f) gold else glow)
+        }
+        vehicle(q.shovel,2)
+        for((n,t) in q.trucks.withIndex()) {
+            val u=t.unit
+            val offset=if(u.cell==q.site && !u.moving) (2*n-1)*(size*.78f).toInt() else 0
+            vehicle(u,3,offset,t.cargo)
+            if(t.loaded>0) block(sx(u.x)+offset,sy(u.y)+abs(offset)+size.toInt(),(size*t.loaded/1.8f).toInt(),4,gold)
+        }
+    }
+
+    private fun FactoryGame.command(n:Int,id:Int,title:String,sub:String,active:Boolean=false,action:()->Unit) {
+        val left=8+n*238
+        box(left,613,232,99,if(active) mint else border)
+        box(left+2,615,228,95,if(active) selected else panel)
+        box(left+6,619,82,87,ink)
+        sprite(id,left+47,662,78)
+        text(title,left+159,646,min(14,132/title.length),if(active) mint else Color.WHITE)
+        text(sub,left+159,679,min(11,132/sub.length),if(active) pale else gold)
+        hit(left,613,232,99,action)
+    }
+
+    private fun FactoryGame.overview() {
+        // Four tiles per sample, same scale for the camera footprint.
+        box(1054,71,138,138,panel)
+        box(1059,72,128,128,ink)
+        for(y in 0..255 step 4) for(x in 0..255 step 4) {
+            val i=y*256+x
+            if(sim.seen[i]) box(1059+x/2,72+y/2,2,2,if(sim.terrain[i]==1) steel else pale)
+        }
+        val x=1059+((cx-600/size)/2).toInt()
+        val y=72+((cy-270/size)/2).toInt()
+        val w=(600/size).roundToInt(); val h=(252/size).roundToInt()
+        box(x,y,w,1,mint); box(x,y+h,w,1,mint)
+        box(x,y,1,h,mint); box(x+w,y,1,h,mint)
+        block(1123,136,4,4,gold)
+        block(1059+sim.scout.x.toInt()/2,72+sim.scout.y.toInt()/2,3,3,mint)
+    }
+
     fun draw(g:FactoryGame)=with(g) {
+        clock+=com.badlogic.gdx.Gdx.graphics.deltaTime
         box(0,0,1200,720,ink)
-        for(y in max(0,(cy-355/size).toInt())..min(255,(cy+365/size).toInt()+1))
-            for(x in max(0,(cx-600/size).toInt())..min(255,(cx+600/size).toInt()+1)) {
-                val i=y*256+x
-                val px=sx(x.toFloat()); val py=sy(y.toFloat())
-                if(!sim.seen[i]) {
-                    block(px,py,2,2,panel)
-                    continue
-                }
+        val rows=max(0,(cy-340/size).toInt()-1)..min(255,(cy+340/size).toInt()+1)
+        val cols=max(0,(cx-600/size).toInt()-1)..min(255,(cx+600/size).toInt()+1)
+        batch.color=meadow
+        for(y in rows) for(x in cols) {
+            val i=y*256+x
+            if(!sim.seen[i] || sim.terrain[i]==Frontier.WATER) continue
+            val left=sx(x-.5f); val top=sy(y-.5f)
+            val w=sx(x+.5f)-left; val h=sy(y+.5f)-top
+            batch.draw(grass,left.toFloat(),720f-top-h,w.toFloat(),h.toFloat(),
+                x%16*78,y%16*78,78,78,false,false)
+        }
+        for(y in rows) for(x in cols) {
+            val i=y*256+x
+            val px=sx(x.toFloat()); val py=sy(y.toFloat())
+            val left=sx(x-.5f); val top=sy(y-.5f)
+            val w=sx(x+.5f)-left; val h=sy(y+.5f)-top
+            if(!sim.seen[i]) {
+                block(px,py,2,2,border)
+                continue
+            }
+            if(sim.terrain[i]==Frontier.WATER) {
+                box(left,top,w,h,lake)
+                block(px,py+(sin(clock*1.6f+i)*4).toInt(),w/2,2,wave)
+            }
+        }
+        for(y in rows) for(x in cols) {
+            val i=y*256+x
+            if(!sim.seen[i]) continue
+            val px=sx(x.toFloat()); val py=sy(y.toFloat())
+            val m=sim.ore[i]
+            val v=(i*3571 xor (y*113)) and 31
+            when {
+                m>0 -> sprite(4+m,px,py,(size*1.72f).toInt(),shadow=true)
+                sim.terrain[i]==Frontier.ROCK -> sprite(10,px,py,(size*1.45f).toInt(),shadow=true)
+                sim.terrain[i]==Frontier.WOOD -> sprite(8+v%2,px,py,(size*(1.4f+v*.017f)).toInt(),shadow=true)
+                sim.terrain[i]==0 && Frontier.distance(i,Frontier.BASE)>10 && v<4 ->
+                    sprite(if(v==0) 9 else 11,px,py,if(v==0) size.toInt() else size.toInt()*2/3)
+            }
+        }
+        for(y in rows) for(x in cols) {
+            val i=y*256+x
+            if(!sim.seen[i]) continue
+            if(!sim.visible(i)) {
                 val left=sx(x-.5f); val top=sy(y-.5f)
-                val w=sx(x+.5f)-left; val h=sy(y+.5f)-top
-                batch.color=Color.WHITE
-                batch.draw(atlas,left.toFloat(),720f-top-h,w.toFloat(),h.toFloat(),
-                    ((i*3571 xor (y*113)) and 15)*16,sim.terrain[i]*16,16,16,false,false)
-                val m=sim.ore[i]
-                if(m>0) {
-                    for(j in -1..1) {
-                        val a=px+j*w/3; val b=py+abs(j)*h/5
-                        block(a,b,w/2+2,h/2+2,ink)
-                        block(a,b,w/2-2,h/2-2,colors[m])
-                        block(a,b-h/7,w/4,2,pale)
-                    }
-                }
-                if(!sim.visible(i)) box(left,top,w,h,fog)
+                box(left,top,sx(x+.5f)-left,sy(y+.5f)-top,fog)
             }
-        for(y in max(0,(cy-355/size).toInt())..min(255,(cy+365/size).toInt()+1))
-            for(x in max(0,(cx-600/size).toInt())..min(255,(cx+600/size).toInt()+1)) {
-                val i=y*256+x
-                if(sim.seen[i] && sim.ore[i]>0 && size>=26) {
-                    val px=sx(x.toFloat()); val py=sy(y.toFloat())-size.toInt()/2-9
-                    block(px,py,72,18,ink)
-                    text(minerals[sim.ore[i]],px,py,10)
-                }
+            if(sim.ore[i]>0 && size>=26) {
+                val px=sx(x.toFloat()); val py=sy(y.toFloat())-(size*.83f).toInt()-10
+                block(px,py,92,24,ink)
+                text(minerals[sim.ore[i]],px,py,12)
             }
-        base()
+        }
         val scout=sim.scout
         for(j in scout.index until scout.route.size) {
             val i=scout.route[j]
             if(sim.seen[i] || j==scout.route.lastIndex)
                 block(sx((i%256).toFloat()),sy((i/256).toFloat()),if(j==scout.route.lastIndex) 12 else 5,5,mint)
         }
-        vehicle(scout,mint,true)
-        box(0,0,1200,56,panel)
-        text("СЕКТОР  01",110,28,16,gold)
-        text("X ${cx.toInt()}   Y ${cy.toInt()}",350,28,14)
-        text("РАЗВЕДАНО  ${sim.discovered} / 65536",700,28,13,mint)
-        btn(914,4,135,51,"-") { zoom(.8f) }
-        btn(1052,4,140,51,"+") { zoom(1.25f) }
-        block(600,623,1000,34,ink)
-        text(note,600,623,min(13,980/note.length),pale)
-        box(0,648,1200,72,ink)
-        btn(10,654,220,64,"БАЗА") { focus(128f,128f) }
-        btn(235,654,240,64,"РАЗВЕДЧИК") { focus(scout.x,scout.y) }
-        btn(960,654,235,64,"ФАБРИКА >") { screen="factory" }
+        industry()
+        vehicle(scout,1)
+        overview()
+        box(0,0,1200,68,panel)
+        box(0,67,1200,2,border)
+        val stock=quarry.stock
+        val totals=intArrayOf(stock[1],stock[2],stock[3],world.plates,world.gears)
+        val labels=listOf("ЖЕЛЕЗО","МЕДЬ","УГОЛЬ","СЛИТКИ","ШЕСТЕРНИ")
+        for(j in totals.indices) {
+            val left=8+j*181
+            sprite(when(j){3->15;4->14;else->5+j},left+31,33,54)
+            text(labels[j],left+114,18,11,pale)
+            text(totals[j].toString(),left+114,44,19,if(j>=3) gold else Color.WHITE)
+            box(left+177,12,2,43,border)
+        }
+        text("КАРТА  ${sim.discovered*1000/65536/10}.${sim.discovered*1000/65536%10}%",985,32,12,mint)
+        btn(1050,5,70,58,"-") { zoom(.8f) }
+        btn(1124,5,70,58,"+") { zoom(1.25f) }
+        box(0,574,1200,146,ink)
+        box(0,574,1200,2,border)
+        text(note,600,594,min(14,1140/note.length),pale)
+        command(0,0,"БАЗА","К ЦЕНТРУ") { focus(128f,128f) }
+        command(1,1,"РАЗВЕДЧИК","МАРШРУТ",order==Order.SCOUT) {
+            order=Order.SCOUT; focus(scout.x,scout.y); note="ВЫБЕРИ ТОЧКУ ДЛЯ РАЗВЕДКИ"
+        }
+        command(2,2,"ДОБЫЧА",if(quarry.site<0) "НАЧАТЬ" else minerals[sim.ore[quarry.site]],order==Order.MINE) {
+            order=Order.MINE
+            note="ВЫБЕРИ ЖЕЛЕЗО, МЕДЬ ИЛИ УГОЛЬ НА КАРТЕ"
+        }
+        val furnace=quarry.furnace>=0
+        command(3,4,"ПЛАВИЛЬНЯ",if(!furnace) "5 СЛИТКОВ" else if(quarry.copper) "ШЕСТЕРНИ" else "СЛИТКИ",order==Order.BUILD) {
+            if(furnace) {
+                quarry.copper=!quarry.copper
+                note=if(quarry.copper) "2 МЕДИ + УГОЛЬ > ШЕСТЕРНЯ" else "2 ЖЕЛЕЗА + УГОЛЬ > 3 СЛИТКА"
+            } else {
+                order=Order.BUILD
+                note="ПОСТАВЬ ПЛАВИЛЬНЮ В 4-9 КЛЕТКАХ ОТ БАЗЫ / 5 СЛИТКОВ"
+                focus(128f,128f)
+            }
+        }
+        command(4,12,"ФАБРИКА","В ЦЕХ >") { screen="factory" }
     }
 }
