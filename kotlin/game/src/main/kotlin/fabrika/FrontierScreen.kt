@@ -49,10 +49,9 @@ internal class FrontierScreen(val sim:Frontier) {
     private var size=40f
     private var start:Vector2?=null
     private var moved=false
-    private enum class Order { SCOUT, MINE, BUILD, HOUSE }
-    private var plot=-1
+    private enum class Order { SCOUT, MINE, BUILD }
     private var order=Order.SCOUT
-    private var note="КОСНИСЬ ЗДАНИЯ ДЛЯ ВХОДА / РУДА - ДОБЫЧА / ЗЕМЛЯ - РАЗВЕДКА"
+    private var note="КАСАНИЕ - РАЗВЕДКА    /    РУДА - ДОБЫЧА    /    ТЯНИ КАРТУ"
     private fun sx(x:Float)=((x-cx)*size+600).roundToInt()
     private fun sy(y:Float)=((y-cy)*size+340).roundToInt()
     private fun focus(x:Float,y:Float) {
@@ -90,29 +89,6 @@ internal class FrontierScreen(val sim:Frontier) {
         val y=(cy+(p.y-340)/size).roundToInt()
         if(x !in 0..255 || y !in 0..255) return
         var i=y*256+x
-        if(order==Order.HOUSE) {
-            plot=i
-            note=if(g.home.allowed(i,sim,g.quarry)) "ПОДТВЕРДИ СТРОИТЕЛЬСТВО ИЛИ ВЫБЕРИ ДРУГОЕ МЕСТО"
-                else "НУЖНА ПОЛЯНА В 4-8 КЛЕТКАХ ОТ БАЗЫ БЕЗ РУДЫ И ТЕХНИКИ"
-            return
-        }
-        if(g.home.site>=0 && abs(x-g.home.site%256)<=1 && abs(y-g.home.site/256)<=1 && order==Order.SCOUT) {
-            g.room.enter(g)
-            return
-        }
-        if(order==Order.SCOUT) {
-            fun near(site:Int)=site>=0 && abs(x-site%256)<=1 && abs(y-site/256)<=1
-            val building=when {
-                near(Frontier.BASE) -> Building.HQ
-                near(g.quarry.furnace) -> Building.FOUNDRY
-                near(sim.worksSite) -> Building.WORKS
-                else -> null
-            }
-            if(building!=null) {
-                g.room.enter(g,building)
-                return
-            }
-        }
         if(order!=Order.BUILD && sim.ore[i]==0) {
             for(b in max(0,y-1)..min(255,y+2)) for(a in max(0,x-1)..min(255,x+1)) {
                 val j=b*256+a
@@ -301,8 +277,6 @@ internal class FrontierScreen(val sim:Frontier) {
 
     private fun FactoryGame.industry() {
         val q=quarry
-        val plant=sim.worksSite
-        sprite(12,sx((plant%256).toFloat()),sy((plant/256).toFloat()),(size*2.35f).toInt(),shadow=true)
         sprite(0,sx(128f),sy(128f),(size*3.5f).toInt(),shadow=true)
         pulse.a=.5f+.5f*sin(clock*3f)
         block(sx(128f),sy(128f)-(size*.51f).toInt(),max(3,(size*.21f).toInt()),4,pulse)
@@ -419,19 +393,7 @@ internal class FrontierScreen(val sim:Frontier) {
             if(sim.seen[i] || j==scout.route.lastIndex)
                 block(sx((i%256).toFloat()),sy((i/256).toFloat()),if(j==scout.route.lastIndex) 12 else 5,5,mint)
         }
-        if(home.site>=0) room.icon(g,3,sx((home.site%256).toFloat()),sy((home.site/256).toFloat()),(size*2.6f).toInt())
         industry()
-        if(order==Order.HOUSE) {
-            for(y in 120..136) for(x in 120..136) {
-                val i=y*256+x
-                if(home.allowed(i,sim,quarry)) block(sx(x.toFloat()),sy(y.toFloat()),6,6,mint)
-            }
-            if(plot>=0) {
-                val ok=home.allowed(plot,sim,quarry)
-                val px=sx((plot%256).toFloat()); val py=sy((plot/256).toFloat())
-                room.icon(g,3,px,py,(size*2.6f).toInt(),if(ok) mint else Color.SALMON)
-            }
-        }
         vehicle(scout,1)
         overview()
         box(0,0,1200,68,panel)
@@ -451,36 +413,6 @@ internal class FrontierScreen(val sim:Frontier) {
         text("${explored/10}.${explored%10}%",980,44,16,mint)
         btn(1050,5,70,58,"-") { zoom(.8f) }
         btn(1124,5,70,58,"+") { zoom(1.25f) }
-        box(12,82,199,76,panel)
-        room.icon(g,3,49,119,63)
-        text("МОЙ ДОМ",145,106,14,gold)
-        text(when { home.site>=0 -> "ВОЙТИ"; order==Order.HOUSE -> "ОТМЕНА"; else -> "4 СЛИТКА" },145,136,12,pale)
-        hit(12,82,199,76) {
-            when {
-                home.site>=0 -> {
-                    order=Order.SCOUT
-                    focus((home.site%256).toFloat(),(home.site/256).toFloat())
-                    room.enter(g)
-                }
-                order==Order.HOUSE -> { order=Order.SCOUT; note="СТРОИТЕЛЬСТВО ОТМЕНЕНО" }
-                world.plates<Home.PRICE -> note="НУЖНО 4 СЛИТКА ДЛЯ ДОМА"
-                else -> {
-                    order=Order.HOUSE
-                    focus(128f,128f)
-                    plot=-1
-                    note="ВЫБЕРИ ЗЕЛЕНУЮ ТОЧКУ ДЛЯ ДОМА"
-                }
-            }
-        }
-        if(order==Order.HOUSE && home.allowed(plot,sim,quarry)) {
-            btn(12,165,202,62,"СТРОИТЬ / 4 СЛ.") {
-                if(home.build(plot,sim,quarry,world)) {
-                    order=Order.SCOUT
-                    note="ДОМ ГОТОВ / НАЖМИ НА НЕГО, ЧТОБЫ ВОЙТИ"
-                    save()
-                } else note="ПРОВЕРЬ ЗАПАС СЛИТКОВ И МЕСТО"
-            }
-        }
         box(0,574,1200,146,ink)
         box(0,574,1200,2,border)
         text(note,600,594,min(14,1140/note.length),pale)
@@ -503,6 +435,6 @@ internal class FrontierScreen(val sim:Frontier) {
                 focus(128f,128f)
             }
         }
-        command(4,12,"ФАБРИКА","ВОЙТИ >") { room.enter(g,Building.WORKS) }
+        command(4,12,"ФАБРИКА","В ЦЕХ >") { screen="factory" }
     }
 }

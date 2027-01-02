@@ -24,9 +24,6 @@ class Quarry(private val map:Frontier) {
     private val outbound=Array(2) { IntArray(0) }
     private val inbound=Array(2) { IntArray(0) }
 
-    fun uses(i:Int)=shovel.uses(i) || trucks.any { it.unit.uses(i) || it.dock==i } ||
-        outbound.any { i in it }
-
     fun assign(i:Int):Boolean {
         if(i !in map.ore.indices || !map.seen[i] || map.ore[i]==0) return false
         if(site==i) return true
@@ -47,7 +44,7 @@ class Quarry(private val map:Frontier) {
 
     fun build(i:Int,f:Factory):String {
         if(furnace>=0) return "ПЛАВИЛЬНЯ УЖЕ ПОСТРОЕНА"
-        if(!map.passable(i) || Frontier.distance(map.worksSite,i)<=4 || (map.homeSite>=0 && Frontier.distance(i,map.homeSite)<=4) || trucks.any { it.dock==i } || map.ore[i]!=0 || Frontier.distance(BASE,i) !in 10..81)
+        if(!map.passable(i) || trucks.any { it.dock==i } || map.ore[i]!=0 || Frontier.distance(BASE,i) !in 10..81)
             return "ВЫБЕРИ СВОБОДНУЮ КЛЕТКУ РЯДОМ С БАЗОЙ"
         if(f.plates<5) return "НУЖНО 5 СЛИТКОВ"
         f.plates-=5

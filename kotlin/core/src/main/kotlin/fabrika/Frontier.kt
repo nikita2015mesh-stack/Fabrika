@@ -27,7 +27,6 @@ class Frontier {
     private val queue=IntArray(N*N)
 
     class Rover(var cell:Int) {
-        fun uses(i:Int)=cell==i || (index until route.size).any { route[it]==i }
         var progress=0f
         var route=IntArray(0)
         var index=0
@@ -99,16 +98,7 @@ class Frontier {
             }
     }
     fun visible(i:Int)=distance(i,BASE)<=100 || distance(i,scout.cell)<=49
-    var worksSite=BASE-3*N+2
-        private set
-    fun locateWorks(furnace:Int) {
-        // Keep existing buildings in old saves, then reserve a free plot.
-        worksSite=intArrayOf(2,-1,5,-4,7).map { BASE-3*N+it }
-            .first { distance(it,homeSite)>4 && distance(it,furnace)>4 }
-    }
-    var homeSite=-1
-        internal set
-    fun passable(i:Int)=i!=homeSite && i in terrain.indices && terrain[i]!=WATER && terrain[i]!=ROCK
+    fun passable(i:Int)=i in terrain.indices && terrain[i]!=WATER && terrain[i]!=ROCK
 
     /** Shortest four-way path, excluding start. Never wrap across the east/west edges. */
     fun path(start:Int,end:Int,exploredOnly:Boolean=false):IntArray? {

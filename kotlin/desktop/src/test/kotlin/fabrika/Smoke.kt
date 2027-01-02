@@ -217,60 +217,7 @@ fun main() {
             repeat(80) { game.renderFrame(.2f) }
             check(game.world.plates>13)
             frame("smelting")
-            tap(90,110,"frontier")
-            tap(400,340,"frontier")
-            frame("home-placement")
-            tap(110,193,"frontier")
-            check(game.home.site==Frontier.BASE-5)
-            frame("home-outside")
-            tap(400,340,"home")
-            fun furnish(slot:Int,x:Int,y:Int) {
-                tap(980+135*(slot%2),130+91*(slot/2),"home")
-                tap(82+x*64,130+y*64,"home")
-            }
-            furnish(1,2,4)
-            furnish(1,2,5)
-            furnish(4,3,2)
-            furnish(5,6,2)
-            furnish(6,7,2)
-            furnish(7,9,2)
-            furnish(8,9,5)
-            furnish(9,8,5)
-            furnish(10,4,2)
-            furnish(11,2,4)
-            furnish(2,5,2)
-            furnish(2,5,3)
-            check(game.home.tiles[Home.oldCell(3*13+5)]==Home.WALL)
-            tap(980,130,"home")
-            val gears=game.world.gears
-            tap(466,258,"home")
-            repeat(12) { game.renderFrame(.1f) }
-            check(game.world.gears==gears+1)
-            frame("home-inside")
-            tap(466,578,"home")
-            repeat(12) { game.renderFrame(.1f) }
-            check(game.screen=="frontier")
-            tap(90,110,"home")
-            check(game.home.tiles[Home.oldCell(2*13+6)]==5)
-            tap(1060,36,"frontier")
-            tap(100,680,"frontier")
-            tap(600,340,"home")
-            frame("hq")
-            tap(1070,520,"home")
-            repeat(40) { game.renderFrame(.1f) }
-            frame("hq-north")
-            tap(1060,36,"frontier")
-            tap(760,340,"home")
-            frame("foundry")
-            tap(1070,330,"home")
-            repeat(12) { game.renderFrame(.1f) }
-            check(game.quarry.copper)
-            tap(1060,36,"frontier")
-            tap(680,220,"home")
-            frame("works")
-            tap(1070,330,"home")
-            repeat(12) { game.renderFrame(.1f) }
-            check(game.screen=="factory")
+            tap(1080,685,"factory")
             game.world.plates=1000
             game.world.gears=100
             game.world.engines=100

@@ -32,8 +32,6 @@ class FactoryGame(private val preferencesName:String="factory-kotlin-v1") : ktx.
     var shop = Workshop()
     val samples = List(5) { Plan.sample(it) }
     var screen = "frontier"
-    val home=Home()
-    internal lateinit var room:HomeScreen
     val frontier=Frontier()
     val quarry=Quarry(frontier)
     private lateinit var field:FrontierScreen
@@ -70,10 +68,8 @@ class FactoryGame(private val preferencesName:String="factory-kotlin-v1") : ktx.
         pixel.setColor(Color.WHITE)
         pixel.fill()
         white = Texture(com.badlogic.gdx.graphics.glutils.PixmapTextureData(pixel,pixel.format,false,false,true))
-        room=HomeScreen(home)
         field=FrontierScreen(frontier)
         restore()
-        frontier.locateWorks(quarry.furnace)
         Gdx.input.inputProcessor = object : InputAdapter() {
             override fun touchDown(x: Int, y: Int, pointer: Int, button: Int): Boolean {
                 val p = view.unproject(Vector2(x.toFloat(),y.toFloat()))
@@ -87,14 +83,13 @@ class FactoryGame(private val preferencesName:String="factory-kotlin-v1") : ktx.
                     buttonHit.action()
                 } else if (screen == "factory") tap(p.x.toInt(),p.y.toInt())
                 else if(screen=="frontier") field.down(p)
-                else if(screen!="home") studio.down(p,button)
+                else studio.down(p,button)
                 return true
             }
             override fun touchDragged(x:Int,y:Int,pointer:Int):Boolean {
                 val old = fingers[pointer] ?: return false
                 val p = view.unproject(Vector2(x.toFloat(),y.toFloat()))
                 p.y = 720-p.y
-                if(screen=="home") return true
                 if(screen=="factory") {
                     map.drag(p.x.toInt(),p.y.toInt(),world.surveyed)
                     fingers[pointer]=p
@@ -113,11 +108,10 @@ class FactoryGame(private val preferencesName:String="factory-kotlin-v1") : ktx.
                     return true
                 }
                 if(screen=="frontier") { field.zoom(if(amountY>0) .84f else 1.2f); return true }
-                if(screen=="home") return true
                 studio.zoom(if (amountY>0) .84f else 1.2f,Vector2())
                 return true
             }
-            override fun keyDown(keycode:Int) = if(screen=="home") false else studio.key(keycode)
+            override fun keyDown(keycode:Int) = studio.key(keycode)
             override fun touchCancelled(x:Int,y:Int,pointer:Int,button:Int):Boolean {
                 fingers.remove(pointer)
                 field.cancel(); map.cancel()
@@ -135,7 +129,7 @@ class FactoryGame(private val preferencesName:String="factory-kotlin-v1") : ktx.
                         }
                     }
                 } else if(screen=="frontier") field.up(p.set(p.x,720-p.y),this@FactoryGame)
-                else if(screen!="home") studio.up(p.set(p.x,720-p.y))
+                else studio.up(p.set(p.x,720-p.y))
                 return true
             }
         }
@@ -267,7 +261,6 @@ class FactoryGame(private val preferencesName:String="factory-kotlin-v1") : ktx.
         batch.begin()
         hits.clear()
         when (screen) {
-            "home" -> room.draw(this,dt)
             "frontier" -> field.draw(this,if(paused) 0f else dt)
             "factory" -> factory()
             "catalog" -> catalog()
@@ -376,7 +369,6 @@ class FactoryGame(private val preferencesName:String="factory-kotlin-v1") : ktx.
             prefs.putString("stats",listOf(plates,gears,engines,precision,alloy,steps,open,surveyed).joinToString(","))
             buffers.forEachIndexed { i, values -> prefs.putString("cells$i",values.joinToString(",")) }
         }
-        prefs.putString("home",home.encode())
         prefs.putString("frontier",frontier.encode())
         prefs.putString("quarry",quarry.encode())
         prefs.putString("workshop",shop.encode())
@@ -385,7 +377,6 @@ class FactoryGame(private val preferencesName:String="factory-kotlin-v1") : ktx.
 
     private fun restore() {
         val prefs = Gdx.app.getPreferences(preferencesName)
-        home.restore(prefs.getString("home",""),frontier)
         frontier.restore(prefs.getString("frontier",""))
         quarry.restore(prefs.getString("quarry",""))
         if (prefs.contains("workshop")) shop = Workshop.decode(prefs.getString("workshop"))
@@ -417,7 +408,6 @@ class FactoryGame(private val preferencesName:String="factory-kotlin-v1") : ktx.
         streets.dispose()
         lab.dispose()
         disposeTanks()
-        room.dispose()
         field.dispose()
         batch.dispose()
         atlas.dispose()
