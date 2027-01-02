@@ -198,7 +198,7 @@ fun main() {
             tap(920,340,"frontier")
             check(game.frontier.scout.moving)
             frame("route")
-            tap(840,260,"frontier")
+            tap(867,260,"frontier")
             check(game.quarry.site==Frontier.BASE+6-512)
             repeat(60) { game.renderFrame(.2f) }
             check(game.quarry.stock[1]>0)

@@ -19,13 +19,13 @@ internal class FrontierScreen(val sim:Frontier) {
     private val grass=Texture("meadow.png")
     private val shade=Color.valueOf("06131866")
     private val meadow=Color.valueOf("c3d6c6")
-    private val lake=Color.valueOf("185568")
+    private val landscape=Landscape()
     private val wave=Color.valueOf("468b94")
     private val selected=Color.valueOf("214953")
     private val border=Color.valueOf("365263")
     private val glow=Color.valueOf("ffec94")
     private var clock=0f
-    fun dispose() { sprites.dispose(); grass.dispose() }
+    fun dispose() { sprites.dispose(); grass.dispose(); landscape.dispose() }
 
     private fun FactoryGame.sprite(id:Int,x:Int,y:Int,s:Int,angle:Float=0f,shadow:Boolean=false) {
         val r=s*.5f
@@ -59,7 +59,7 @@ internal class FrontierScreen(val sim:Frontier) {
     }
     fun cancel() { start=null }
     fun down(p:Vector2) {
-        if(p.y !in 69f..574f) return
+        if(p.y !in 69f..573f) return
         if(p.x in 1054f..1192f && p.y in 74f..205f) { focus((p.x-1059)*2,(p.y-72)*2); return }
         start=p.cpy()
         moved=false
@@ -83,7 +83,17 @@ internal class FrontierScreen(val sim:Frontier) {
         val x=(cx+(p.x-600)/size).roundToInt()
         val y=(cy+(p.y-340)/size).roundToInt()
         if(x !in 0..255 || y !in 0..255) return
-        val i=y*256+x
+        var i=y*256+x
+        if(order!=Order.BUILD && sim.ore[i]==0) {
+            for(b in max(0,y-1)..min(255,y+2)) for(a in max(0,x-1)..min(255,x+1)) {
+                val j=b*256+a
+                if(!sim.seen[j] || sim.ore[j]==0) continue
+                val dx=abs(sx(a.toFloat())-p.x)
+                val dy=sy(b.toFloat())-p.y
+                if(dx<size*.78f && abs(dy)<size*.78f ||
+                    size>=26 && dx<46 && abs(dy-size*.83f-10)<12) i=j
+            }
+        }
         if(order==Order.BUILD) {
             note=g.quarry.build(i,g.world)
             if(g.quarry.furnace>=0) order=Order.SCOUT
@@ -169,33 +179,27 @@ internal class FrontierScreen(val sim:Frontier) {
         batch.color=meadow
         for(y in rows) for(x in cols) {
             val i=y*256+x
-            if(!sim.seen[i] || sim.terrain[i]==Frontier.WATER) continue
+            if(!sim.seen[i]) continue
             val left=sx(x-.5f); val top=sy(y-.5f)
             val w=sx(x+.5f)-left; val h=sy(y+.5f)-top
             batch.draw(grass,left.toFloat(),720f-top-h,w.toFloat(),h.toFloat(),
                 x%16*78,y%16*78,78,78,false,false)
         }
-        for(y in rows) for(x in cols) {
-            val i=y*256+x
-            val px=sx(x.toFloat()); val py=sy(y.toFloat())
-            val left=sx(x-.5f); val top=sy(y-.5f)
-            val w=sx(x+.5f)-left; val h=sy(y+.5f)-top
-            if(!sim.seen[i]) {
-                block(px,py,2,2,border)
-                continue
-            }
-            if(sim.terrain[i]==Frontier.WATER) {
-                box(left,top,w,h,lake)
-                block(px,py+(sin(clock*1.6f+i)*4).toInt(),w/2,2,wave)
+        fun overlay(fog:Boolean) {
+            for(y in rows.first-1..rows.last) for(x in cols.first-1..cols.last) {
+                val left=sx(x.toFloat()); val top=sy(y.toFloat())
+                landscape.draw(batch,sim,x,y,left,top,sx(x+1f)-left,sy(y+1f)-top,fog)
             }
         }
+        overlay(false)
         for(y in rows) for(x in cols) {
             val i=y*256+x
             if(!sim.seen[i]) continue
-            val px=sx(x.toFloat()); val py=sy(y.toFloat())
+            val px = sx(x.toFloat()); val py=sy(y.toFloat())
             val m=sim.ore[i]
             val v=(i*3571 xor (y*113)) and 31
             when {
+                sim.terrain[i]==Frontier.WATER -> block(px,py+(sin(clock*1.6f+i)*3).toInt(),size.toInt()/4,2,wave)
                 m>0 -> sprite(4+m,px,py,(size*1.72f).toInt(),shadow=true)
                 sim.terrain[i]==Frontier.ROCK -> sprite(10,px,py,(size*1.45f).toInt(),shadow=true)
                 sim.terrain[i]==Frontier.WOOD -> sprite(8+v%2,px,py,(size*(1.4f+v*.017f)).toInt(),shadow=true)
@@ -216,6 +220,7 @@ internal class FrontierScreen(val sim:Frontier) {
                 text(minerals[sim.ore[i]],px,py,12)
             }
         }
+        overlay(true)
         val scout=sim.scout
         for(j in scout.index until scout.route.size) {
             val i=scout.route[j]
@@ -237,7 +242,9 @@ internal class FrontierScreen(val sim:Frontier) {
             text(totals[j].toString(),left+114,44,19,if(j>=3) gold else Color.WHITE)
             box(left+177,12,2,43,border)
         }
-        text("КАРТА  ${sim.discovered*1000/65536/10}.${sim.discovered*1000/65536%10}%",985,32,12,mint)
+        val explored=sim.discovered*1000/65536
+        text("РАЗВЕДАНО",980,18,11,pale)
+        text("${explored/10}.${explored%10}%",980,44,16,mint)
         btn(1050,5,70,58,"-") { zoom(.8f) }
         btn(1124,5,70,58,"+") { zoom(1.25f) }
         box(0,574,1200,146,ink)
