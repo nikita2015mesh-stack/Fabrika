@@ -89,6 +89,19 @@ class Home {
             if(j%W<W-1) visit(j+1)
         }
         visit(ENTRY)
+        // A wall can extend behind furniture or another wall. It cannot float off the foundation.
+        fun connectedWall(j:Int) {
+            if(j !in tiles.indices || seen[j] || tiles[j]!=WALL) return
+            seen[j]=true
+            connectedWall(j-W); connectedWall(j+W)
+            if(j%W>0) connectedWall(j-1)
+            if(j%W<W-1) connectedWall(j+1)
+        }
+        for(j in tiles.indices) if(seen[j] && tiles[j]!=FLOOR) {
+            connectedWall(j-W); connectedWall(j+W)
+            if(j%W>0) connectedWall(j-1)
+            if(j%W<W-1) connectedWall(j+1)
+        }
         if(tiles.indices.any { tiles[it]!=0 && !seen[it] }) {
             tiles[i]=old
             return "НУЖЕН ПРОХОД ОТ ВХОДА"

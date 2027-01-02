@@ -217,6 +217,42 @@ fun main() {
             repeat(80) { game.renderFrame(.2f) }
             check(game.world.plates>13)
             frame("smelting")
+            tap(90,110,"frontier")
+            tap(400,340,"frontier")
+            frame("home-placement")
+            tap(110,193,"frontier")
+            check(game.home.site==Frontier.BASE-5)
+            frame("home-outside")
+            tap(400,340,"home")
+            fun furnish(slot:Int,x:Int,y:Int) {
+                tap(980+135*(slot%2),130+91*(slot/2),"home")
+                tap(82+x*64,130+y*64,"home")
+            }
+            furnish(1,2,4)
+            furnish(1,2,5)
+            furnish(4,3,2)
+            furnish(5,6,2)
+            furnish(6,7,2)
+            furnish(7,9,2)
+            furnish(8,9,5)
+            furnish(9,8,5)
+            furnish(10,4,2)
+            furnish(11,2,4)
+            furnish(2,5,2)
+            furnish(2,5,3)
+            check(game.home.tiles[3*Home.W+5]==Home.WALL)
+            tap(980,130,"home")
+            val gears=game.world.gears
+            tap(466,258,"home")
+            repeat(12) { game.renderFrame(.1f) }
+            check(game.world.gears==gears+1)
+            frame("home-inside")
+            tap(466,578,"home")
+            repeat(12) { game.renderFrame(.1f) }
+            check(game.screen=="frontier")
+            tap(90,110,"home")
+            check(game.home.tiles[2*Home.W+6]==5)
+            tap(1060,36,"frontier")
             tap(1080,685,"factory")
             game.world.plates=1000
             game.world.gears=100
