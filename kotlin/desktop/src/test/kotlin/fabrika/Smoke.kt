@@ -188,6 +188,17 @@ fun main() {
                 check(game.screen==expected) { "tap $x $y expected $expected, got ${game.screen}" }
                 game.render()
             }
+            frame("frontier")
+            val pan=Gdx.input.inputProcessor
+            pan.touchDown(600,355,0,0)
+            pan.touchDragged(390,250,0)
+            pan.touchUp(390,250,0,0)
+            check(!game.frontier.scout.moving)
+            tap(100,680,"frontier")
+            tap(810,285,"frontier")
+            check(game.frontier.scout.moving)
+            frame("route")
+            tap(1080,685,"factory")
             game.world.plates=1000
             game.world.gears=100
             game.world.engines=100

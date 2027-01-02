@@ -31,7 +31,9 @@ class FactoryGame(private val preferencesName:String="factory-kotlin-v1") : ktx.
 
     var shop = Workshop()
     val samples = List(5) { Plan.sample(it) }
-    var screen = "factory"
+    var screen = "frontier"
+    val frontier=Frontier()
+    private lateinit var field:FrontierScreen
     private val combat = CombatScreen()
     private val streets = CityScreen()
     private val studio = Studio(this)
@@ -65,6 +67,7 @@ class FactoryGame(private val preferencesName:String="factory-kotlin-v1") : ktx.
         pixel.setColor(Color.WHITE)
         pixel.fill()
         white = Texture(com.badlogic.gdx.graphics.glutils.PixmapTextureData(pixel,pixel.format,false,false,true))
+        field=FrontierScreen(frontier)
         restore()
         Gdx.input.inputProcessor = object : InputAdapter() {
             override fun touchDown(x: Int, y: Int, pointer: Int, button: Int): Boolean {
@@ -72,12 +75,13 @@ class FactoryGame(private val preferencesName:String="factory-kotlin-v1") : ktx.
                 if (p.x !in 0f..1200f || p.y !in 0f..720f) return false
                 p.y = 720-p.y
                 fingers[pointer] = p
-                if (fingers.size > 1 && screen != "city" && screen != "voxels") { map.cancel(); studio.cancelDrag(); return true }
+                if (fingers.size > 1 && screen != "city" && screen != "voxels") { field.cancel(); map.cancel(); studio.cancelDrag(); return true }
                 val buttonHit = hits.lastOrNull { p.x >= it.x && p.x < it.x+it.w && p.y >= it.y && p.y < it.y+it.h }
                 if (buttonHit != null) {
                     hits.clear()
                     buttonHit.action()
                 } else if (screen == "factory") tap(p.x.toInt(),p.y.toInt())
+                else if(screen=="frontier") field.down(p)
                 else studio.down(p,button)
                 return true
             }
@@ -91,7 +95,8 @@ class FactoryGame(private val preferencesName:String="factory-kotlin-v1") : ktx.
                     return true
                 }
                 val other = fingers.entries.firstOrNull { it.key != pointer }?.value
-                if (other != null) studio.zoom(p.dst(other)/old.dst(other).coerceAtLeast(1f),p.cpy().sub(old).scl(.5f))
+                if(screen=="frontier") field.drag(old,p,other)
+                else if (other != null) studio.zoom(p.dst(other)/old.dst(other).coerceAtLeast(1f),p.cpy().sub(old).scl(.5f))
                 else studio.drag(p)
                 fingers[pointer] = p
                 return true
@@ -101,13 +106,14 @@ class FactoryGame(private val preferencesName:String="factory-kotlin-v1") : ktx.
                     map.jump(map.scroll+((amountX+amountY)*192).toInt(),world.surveyed)
                     return true
                 }
+                if(screen=="frontier") { field.zoom(if(amountY>0) .84f else 1.2f); return true }
                 studio.zoom(if (amountY>0) .84f else 1.2f,Vector2())
                 return true
             }
             override fun keyDown(keycode:Int) = studio.key(keycode)
             override fun touchCancelled(x:Int,y:Int,pointer:Int,button:Int):Boolean {
                 fingers.remove(pointer)
-                map.cancel()
+                field.cancel(); map.cancel()
                 studio.cancelDrag()
                 return true
             }
@@ -121,7 +127,8 @@ class FactoryGame(private val preferencesName:String="factory-kotlin-v1") : ktx.
                             "ПОВТОРНЫЙ ТАП ПОВОРАЧИВАЕТ / ТЯНИ КАРТУ ПАЛЬЦЕМ"
                         }
                     }
-                } else studio.up(p.set(p.x,720-p.y))
+                } else if(screen=="frontier") field.up(p.set(p.x,720-p.y))
+                else studio.up(p.set(p.x,720-p.y))
                 return true
             }
         }
@@ -242,7 +249,7 @@ class FactoryGame(private val preferencesName:String="factory-kotlin-v1") : ktx.
     override fun render() = renderFrame(Gdx.graphics.deltaTime.coerceAtMost(0.25f))
 
     fun renderFrame(dt:Float) {
-        if (!paused) phase += dt*1.6f
+        if(!paused) { phase += dt*1.6f; frontier.step(dt) }
         if (phase >= 1f) {
             phase--
             world.tick()
@@ -253,6 +260,7 @@ class FactoryGame(private val preferencesName:String="factory-kotlin-v1") : ktx.
         batch.begin()
         hits.clear()
         when (screen) {
+            "frontier" -> field.draw(this)
             "factory" -> factory()
             "catalog" -> catalog()
             "voxels" -> lab.draw(this,dt)
@@ -317,6 +325,7 @@ class FactoryGame(private val preferencesName:String="factory-kotlin-v1") : ktx.
                 batch.flush()
                 com.badlogic.gdx.scenes.scene2d.utils.ScissorStack.popScissors()
             }
+            btn(8,4,144,36,"< МИР") { screen="frontier"; paused=false }
             btn(990,80,190,58,"ТАНКОВЫЙ ЦЕХ") { garage() }
             btn(990,140,94,52,if (paused) "ПУСК" else "ПАУЗА") { paused = !paused }
             btn(1086,140,94,52,listOf("ВПРАВО","ВНИЗ","ВЛЕВО","ВВЕРХ")[direction]) { direction=(direction+1)%4 }
@@ -359,12 +368,14 @@ class FactoryGame(private val preferencesName:String="factory-kotlin-v1") : ktx.
             prefs.putString("stats",listOf(plates,gears,engines,precision,alloy,steps,open,surveyed).joinToString(","))
             buffers.forEachIndexed { i, values -> prefs.putString("cells$i",values.joinToString(",")) }
         }
+        prefs.putString("frontier",frontier.encode())
         prefs.putString("workshop",shop.encode())
         prefs.flush()
     }
 
     private fun restore() {
         val prefs = Gdx.app.getPreferences(preferencesName)
+        frontier.restore(prefs.getString("frontier",""))
         if (prefs.contains("workshop")) shop = Workshop.decode(prefs.getString("workshop"))
         if (!prefs.contains("stats")) {
             val file = Gdx.files.local("fabrika-v2.bin")
@@ -388,12 +399,13 @@ class FactoryGame(private val preferencesName:String="factory-kotlin-v1") : ktx.
         }
     }
 
-    override fun pause() { fingers.clear(); map.cancel(); studio.cancelDrag(); streets.dropTexture(); lab.dropTexture(); disposeTanks(); save() }
+    override fun pause() { fingers.clear(); field.cancel(); map.cancel(); studio.cancelDrag(); streets.dropTexture(); lab.dropTexture(); disposeTanks(); save() }
     override fun dispose() {
         save()
         streets.dispose()
         lab.dispose()
         disposeTanks()
+        field.dispose()
         batch.dispose()
         atlas.dispose()
         art.dispose()
