@@ -30,7 +30,12 @@ internal class Belts {
     private val straight=build(false)
     private val bend=build(true)
     private val rock:Texture
-    private val tint=listOf("FFFFFF","FFFFFF","6CFF9E","D594FF","FFD700","00FFFF","C0C0C0","ADD8E6","FF7F50","F0E68C","4682B4","D2B48C","DDA0DD","FA8072","AFEEEE","90EE90","FFD700","00FA9A","F0E68C","B0C4DE","FFA07A","40E0D0").map(Color::valueOf)
+    private val tint=listOf("FFFFFF","FFFFFF","6CFF9E","D594FF","FFD700","00FFFF","C0C0C0","ADD8E6","FF7F50","F0E68C","4682B4","D2B48C","DDA0DD","FA8072","AFEEEE","90EE90","FFD700","00FA9A","F0E68C","B0C4DE","FFA07A","40E0D0",
+        "ff915a","73758d","9affff","ff6350","99c5fa","ad9bc3","d4e682","ff9ccc","ffcb32",
+        "fa7241","877272","66f9fa","d7e6ff","728ada","ba93dc","d5eb53","ff76b5","ffe27a",
+        "ffb981","9c897d","85ecff","b8d5ff","7494e3","ac91cb","c6f497","fa83d9","ffda57",
+        "ffaa65","85fff1","b1bdff","baff84").map(Color::valueOf)
+    fun color(m:Int)=tint[m]
     init {
         source.dispose()
         val pixels=Pixmap(14,11,Pixmap.Format.RGBA8888)
@@ -45,7 +50,7 @@ internal class Belts {
         batch.draw(if(curve==0) straight else bend,x-48f,672f-y,48f,48f,96f,96f,1f,1f,-90f*d,
             0,0,305,305,false,curve<0)
     }
-    fun loads(batch:SpriteBatch,f:Factory,land:Int,phase:Float) {
+    fun loads(batch:SpriteBatch,f:Factory,land:Int,scroll:Int,phase:Float) {
         for(i in land*50 until land*50+50) {
             if(f.cargo[i]==0 || !Factory.rotary(f.kind[i])) continue
             val t=if(f.waiting[i]) 1f else phase
@@ -54,7 +59,7 @@ internal class Belts {
             val dx=if(curve==0) 96*t-48 else 48*(1-cos(a))
             val dy=curve*48*(1-sin(a))
             val p=Shape.rotate(Vec(dx,dy),90*f.dir[i])
-            val x=68+i%10*96+p.x
+            val x=68+i%10*96+p.x+land*FactoryMap.WIDTH-scroll
             val y=592-i%50/10*96-p.y
             batch.color=tint[f.material[i]]
             batch.draw(rock,x-4,y,16f,13f)

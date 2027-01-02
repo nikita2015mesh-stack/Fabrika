@@ -11,7 +11,7 @@ fun loadLegacy(bytes: ByteArray): Pair<Factory, Workshop> {
     val input = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
     val f = Factory()
     var shop = Workshop()
-    fun read(buffer: IntArray, start: Int = 0, end: Int = buffer.size) {
+    fun read(buffer: IntArray, start: Int = 0, end: Int = Factory.AREA * 3) {
         for (i in start until end) buffer[i] = input.get().toInt() and 255
     }
     // BinaryWriter prefixes a UTF-8 string with its byte count, in 7-bit groups.

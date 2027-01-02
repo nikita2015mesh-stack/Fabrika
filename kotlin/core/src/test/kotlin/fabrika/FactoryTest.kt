@@ -35,7 +35,7 @@ class FactoryTest {
     }
 
     @Test fun recipes() {
-        assertEquals(33, Factory.process.size)
+        assertEquals(55, Factory.process.size)
         Factory.process.forEachIndexed { k, r ->
             if (r != null) {
                 val line = Factory().apply { plates = 100; engines = 5 }
@@ -50,6 +50,46 @@ class FactoryTest {
                 assertEquals(r.output, line.material[0])
             }
         }
+    }
+
+    @Test fun everyRegionAndRecipeIsReachable() {
+        f.plates=2000; f.gears=50; f.engines=100; f.alloy=100
+        for(region in 1 until Factory.regions.size) {
+            f.explore()
+            val start=region*Factory.AREA
+            assertEquals(region+1,f.surveyed)
+            assertTrue(f.build(start,2).isNotEmpty())
+            assertEquals(-1,f.next(start-41))
+            assertTrue(Factory.ores[region] in f.deposit.slice(start until start+Factory.AREA))
+            f.explore()
+            assertEquals(start,f.next(start-41))
+            assertEquals(start-41,f.next(start,2))
+        }
+        assertEquals(12,f.open)
+        val before=f.plates
+        f.explore()
+        assertEquals(before,f.plates)
+        val reachable=f.deposit.filter { it>0 }.toMutableSet()
+        repeat(Factory.process.size) {
+            for(r in Factory.process.filterNotNull())
+                if(r.left in reachable && (r.right==0 || r.right in reachable)) reachable+=r.output
+        }
+        assertEquals((1 until Factory.goods.size).toSet(),reachable)
+    }
+
+    @Test fun copperCrossesBoundaryAndWarehousePaysOnce() {
+        f.open=4; f.surveyed=4; f.plates=100
+        f.deposit[149]=22
+        f.build(149,1)
+        f.build(190,33)
+        f.build(191,12)
+        val before=f.plates
+        f.tick()
+        assertEquals(1,f.a[190])
+        f.tick()
+        assertEquals(31,f.material[191])
+        f.tick()
+        assertEquals(before+2,f.plates)
     }
 
     @Test fun expansion() {

@@ -1,37 +1,84 @@
 package fabrika
 
 data class Recipe(val name: String, val cost: Int, val motors: Int, val left: Int,
-                  val right: Int, val output: Int, val icon: Int)
+                  val right: Int, val output: Int)
 
 class Factory {
     companion object {
         const val WIDTH = 10
         const val AREA = 50
+        val regions = listOf("ЖЕЛЕЗНАЯ БАЛКА","НИКЕЛЕВЫЙ ЛОГ","ТИТАНОВЫЙ КРЯЖ","МЕДНЫЙ КАНЬОН",
+            "УГОЛЬНЫЙ РАЗРЕЗ","КВАРЦЕВЫЙ МЫС","КРАСНОЕ ПЛАТО","ЦИНКОВЫЙ ЯР","ГРАФИТОВЫЕ ПЕЩЕРЫ",
+            "ВОЛЬФРАМОВЫЙ ПИК","СОЛЯНОЕ ОЗЕРО","ЗОЛОТАЯ ДОЛИНА")
+        val ores = listOf(1,2,3,22,23,24,25,26,27,28,29,30)
+        val goods = listOf("","ЖЕЛЕЗО","НИКЕЛЬ","ТИТАН","СПЛАВ","ШЕСТ.+","ПРУТ","ЛИСТ","ПРОВОД","ЛЕНТА","СТАЛЬ","ВАЛ","ОБОД","КАТУШКА","ПАНЦИРЬ","РОТОР","ШЕСТ.","МОТОР","СЛИТОК","ВТУЛКА","ПРУЖИНА","МОДУЛЬ",
+            "МЕДЬ","УГОЛЬ","КВАРЦ","БОКСИТ","ЦИНК","ГРАФИТ","ВОЛЬФРАМ","ЛИТИЙ","ЗОЛОТО",
+            "ШИНА","КОКС","СТЕКЛО","АЛЮМИНИЙ","ПОКРЫТИЕ","ЭЛЕКТРОД","КАРБИД","ЯЧЕЙКА","ФОЛЬГА",
+            "КОНТАКТ","ЧУГУН","ЛИНЗА","РАДИАТОР","КОРПУС","ЩЕТКА","РЕЗЕЦ","БАТАРЕЯ","ПЛАТА",
+            "ПРИВОД","ДАТЧИК","ТУРБИНА","АВТОМАТ")
+        // Warehouse price in existing workshop currencies, indexed by product ID.
+        enum class Stock(val label:String) { PLATE("СЛ."), GEAR("Ш."), ENGINE("М."), ALLOY("СПЛ."), PRECISION("ШЕСТ.+") }
+        val storage = buildMap {
+            put(4,Stock.ALLOY to 1)
+            put(5,Stock.PRECISION to 1)
+            put(16,Stock.GEAR to 1)
+            put(17,Stock.ENGINE to 1)
+            put(18,Stock.PLATE to 1)
+            for(m in 31..39) put(m,Stock.PLATE to 2)
+            for(m in 40..48) put(m,Stock.GEAR to 2)
+            put(49,Stock.ENGINE to 3)
+            put(50,Stock.PRECISION to 3)
+            put(51,Stock.ENGINE to 3)
+            put(52,Stock.ENGINE to 6)
+        }
+
         val recipes = listOf(
-            Recipe("ПРОКАТ",8,0,1,0,6,5),
-            Recipe("ВАЛЬЦЫ",9,0,1,0,7,3),
-            Recipe("ВОЛОЧИЛЬНЯ",10,0,2,0,8,7),
-            Recipe("РЕЗАК",8,0,7,0,9,3),
-            Recipe("КОНВЕРТЕР",14,0,6,1,10,8),
-            Recipe("ТОКАРНЫЙ",12,0,6,0,11,6),
-            Recipe("ГИБОЧНЫЙ",12,0,9,0,12,5),
-            Recipe("НАМОТЧИК",14,0,8,6,13,7),
-            Recipe("БРОНЕЦЕХ",20,1,10,3,14,5),
-            Recipe("БАЛАНСИР",18,0,11,13,15,6),
-            Recipe("ФРЕЗЕР",12,0,12,6,16,3),
-            Recipe("МОТОРНЫЙ",22,0,15,10,17,6),
-            Recipe("ЛИТЕЙНАЯ",9,0,1,0,18,2),
-            Recipe("РАСТОЧКА",10,0,18,0,19,7),
-            Recipe("НАВИВКА",14,0,9,2,20,6),
-            Recipe("РЕДУКТОР",18,0,19,16,5,5),
-            Recipe("СВАРКА",18,0,10,2,4,8),
-            Recipe("АМОРТИЗАТОР",21,1,20,11,21,7),
-            Recipe("КОМПОЗИТ",24,1,21,14,5,8),
-            Recipe("ДИНАМО",20,1,13,21,17,6)
+            Recipe("ПРОКАТ",8,0,1,0,6),
+            Recipe("ВАЛЬЦЫ",9,0,1,0,7),
+            Recipe("ВОЛОЧИЛЬНЯ",10,0,2,0,8),
+            Recipe("РЕЗАК",8,0,7,0,9),
+            Recipe("КОНВЕРТЕР",14,0,6,1,10),
+            Recipe("ТОКАРНЫЙ",12,0,6,0,11),
+            Recipe("ГИБОЧНЫЙ",12,0,9,0,12),
+            Recipe("НАМОТЧИК",14,0,8,6,13),
+            Recipe("БРОНЕЦЕХ",20,1,10,3,14),
+            Recipe("БАЛАНСИР",18,0,11,13,15),
+            Recipe("ФРЕЗЕР",12,0,12,6,16),
+            Recipe("МОТОРНЫЙ",22,0,15,10,17),
+            Recipe("ЛИТЕЙНАЯ",9,0,1,0,18),
+            Recipe("РАСТОЧКА",10,0,18,0,19),
+            Recipe("НАВИВКА",14,0,9,2,20),
+            Recipe("РЕДУКТОР",18,0,19,16,5),
+            Recipe("СВАРКА",18,0,10,2,4),
+            Recipe("АМОРТИЗАТОР",21,1,20,11,21),
+            Recipe("КОМПОЗИТ",24,1,21,14,5),
+            Recipe("ДИНАМО",20,1,13,21,17),
+            Recipe("ШИНОПРОКАТ",10,0,22,0,31),
+            Recipe("КОКСОВНЯ",11,0,23,0,32),
+            Recipe("СТЕКЛОВАР",12,0,24,0,33),
+            Recipe("ЭЛЕКТРОЛИЗ",13,0,25,0,34),
+            Recipe("ЦИНКОВАНИЕ",14,0,26,0,35),
+            Recipe("ОБЖИГ",15,0,27,0,36),
+            Recipe("СПЕКАНИЕ",16,0,28,0,37),
+            Recipe("ХИМРЕАКТОР",17,0,29,0,38),
+            Recipe("ПОЗОЛОТА",18,0,30,0,39),
+            Recipe("КЛЕПАЛЬЩИК",15,0,31,1,40),
+            Recipe("ДОМНА",16,0,32,1,41),
+            Recipe("ШЛИФОВКА",17,0,33,0,42),
+            Recipe("ОХЛАДИТЕЛЬ",18,0,34,1,43),
+            Recipe("ШТАМПОВКА",19,0,35,1,44),
+            Recipe("ЩЕТОЧНЫЙ",20,0,36,1,45),
+            Recipe("ЗАТОЧКА",21,0,37,1,46),
+            Recipe("БАТАРЕЙНЫЙ",22,0,38,1,47),
+            Recipe("ТРАВЛЕНИЕ",23,0,39,1,48),
+            Recipe("СЕРВОЦЕХ",24,1,40,45,49),
+            Recipe("ОПТИКА",26,1,42,48,50),
+            Recipe("ТУРБОЦЕХ",28,1,41,43,51),
+            Recipe("РОБОТОЦЕХ",30,2,47,50,52)
         )
         val process = List<Recipe?>(10) { null } + listOf(
-            Recipe("ТИГЕЛЬ",18,0,1,2,4,8),
-            Recipe("СТАНОК",24,1,4,3,5,5), null
+            Recipe("ТИГЕЛЬ",18,0,1,2,4),
+            Recipe("СТАНОК",24,1,4,3,5), null
         ) + recipes
         val names = listOf("СНОС","БУР","ЛЕНТА","ПЕЧЬ","ДРОБИЛКА","ДЕЛИТЕЛЬ","ПРЕСС","СБОРЩИК","ТУРБОБУР","ИНДУКТОР","ТИГЕЛЬ","СТАНОК","СКЛАД") + recipes.map { it.name }
         val costs = listOf(0,6,1,6,10,4,12,16,15,20,18,24,5) + recipes.map { it.cost }
@@ -47,7 +94,7 @@ class Factory {
     var steps = 0
     var open = 1
     var surveyed = 1
-    val deposit = IntArray(AREA * 3).apply { for (i in listOf(11,12,31,32,37,38)) this[i] = 1 }
+    val deposit = IntArray(AREA * regions.size).apply { for (i in listOf(11,12,31,32,37,38)) this[i] = 1 }
     val kind = IntArray(deposit.size)
     val dir = IntArray(deposit.size)
     val cargo = IntArray(deposit.size)
@@ -58,7 +105,7 @@ class Factory {
     private val incoming = IntArray(deposit.size)
 
     fun explore(): String {
-        if (open >= 3) return "ВСЕ УЧАСТКИ ОТКРЫТЫ"
+        if (open >= regions.size) return "ВСЕ УЧАСТКИ ОТКРЫТЫ"
         val capital = plates + kind.sumOf { costs[it] }
         if (surveyed == open) {
             if (capital < 20 || plates < 8) return "НУЖНО 8 СЛИТКОВ И ЗАПАС 12"
@@ -66,8 +113,8 @@ class Factory {
             val sites = (AREA * open until AREA * (open + 1)).filter { it % WIDTH in 1..8 }.shuffled()
             for (j in 0..7) deposit[sites[j]] = when (j) {
                 in 0..2 -> 1
-                in 3..5 -> open + 1
-                else -> 2
+                in 3..5 -> ores[open]
+                else -> if(open<3) 2 else ores[open-1]
             }
             surveyed++
             return "РАЗВЕДКА ЗАВЕРШЕНА"
@@ -141,12 +188,15 @@ class Factory {
                     else if (gears >= 2 && plates >= 2) { gears -= 2; plates -= 2; engines++ }
                 }
                 12 -> {
-                    when (material[i]) {
-                        4 -> alloy += cargo[i]
-                        5 -> precision += cargo[i]
-                        16 -> gears += cargo[i]
-                        17 -> engines += cargo[i]
-                        18 -> plates += cargo[i]
+                    storage[material[i]]?.let { (stock,rate) ->
+                        val amount=rate*cargo[i]
+                        when(stock) {
+                            Stock.PLATE -> plates+=amount
+                            Stock.GEAR -> gears+=amount
+                            Stock.ENGINE -> engines+=amount
+                            Stock.ALLOY -> alloy+=amount
+                            Stock.PRECISION -> precision+=amount
+                        }
                     }
                     cargo[i] = 0
                 }
@@ -183,8 +233,8 @@ class Factory {
                     val accepts = when (kind[j]) {
                         2,5 -> true
                         3,9 -> m == 1
-                        4 -> m <= 3
-                        12 -> m in 4..5 || m in 16..18
+                        4 -> m in ores
+                        12 -> m in storage
                         else -> false
                     }
                     if (!accepts) continue

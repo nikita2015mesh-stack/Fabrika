@@ -115,6 +115,28 @@ internal class MachineArt {
             29 -> { plate(5,5,7,17); plate(8,5,15,6); rect(18,9,3,9,cyan); spark(18,19); plate(10,21,18,5) }
             30 -> { for(x in listOf(6,19)) { piston(x,5); wheel(x+3,20,5,paint) } }
             31 -> { tank(4,9,10,16,cyan); tank(16,5,12,20,fire) }
+            33 -> { wheel(9,12,6,fire); wheel(21,12,6,fire); rect(3,18,26,3,yellow); plate(10,21,12,5) }
+            34 -> { for(x in listOf(4,13,22)) { plate(x,4,6,18); rect(x+1,13-lift,4,8+lift,fire) }; spark(10,12) }
+            35 -> { tank(6,7,20,18,cyan); wheel(16,14,6,light) }
+            36 -> { plate(3,13,26,12); for(x in listOf(7,15,23)) rect(x,5+lift,2,14,cyan); plate(4,4,24,5,steel) }
+            37 -> { tank(3,11,26,14,cyan); plate(10,4+lift*2,12,11,light); rect(15,1,2,7,steel) }
+            38 -> { plate(6,9,20,16); for(x in 9..21 step 4) rect(x,6+lift,2,16,ink); spark(15,10) }
+            39 -> { wheel(16,15,10,fire); plate(8,3,16,6); spark(14,18) }
+            40 -> { tank(4,6,11,19,cyan); tank(17,9,11,16,0xfc78ba); rect(11,5,10,2,light) }
+            41 -> { wheel(10,16,7,yellow); wheel(22,9,5,yellow); rect(10,20,18,2,yellow); plate(19,15,8,9) }
+            42 -> { piston(6,8); piston(20,8); plate(4,7+lift*3,24,5,light); rect(8,21,16,2,fire) }
+            43 -> { plate(9,4,14,20); plate(5,12,22,12,steel); rect(10,16,12,6,fire); spark(14,10) }
+            44 -> { wheel(11,14,9,light); plate(17,17,12,7); spark(16,18) }
+            45 -> { plate(5,4,22,21); for(x in 8..24 step 3) rect(x,8,1,13,light); wheel(16,15,7,cyan) }
+            46 -> { for(x in listOf(4,22)) plate(x,5,6,20); plate(3,4,26,6); plate(9,11+lift*3,14,6,steel) }
+            47 -> { wheel(16,10,6); for(x in 6..25 step 3) rect(x,15+lift,2,7,light); plate(4,11,24,6) }
+            48 -> { wheel(19,14,9,paint); rect(3,14,12,3,light); spark(10,13) }
+            49 -> { for(x in listOf(4,12,20)) tank(x,7,8,18,if(x==12) yellow else cyan) }
+            50 -> { tank(4,8,24,17,0x68f87e); for(x in 9..23 step 4) rect(x,5,2,10+lift,yellow) }
+            51 -> { wheel(11,16,8,paint); piston(21,6); rect(10,14,15,3,light); wheel(11,16,4) }
+            52 -> { plate(6,4,20,21,steel); wheel(16,12,7,cyan); rect(8,19+lift,16,1,fire) }
+            53 -> { for(x in 5..24 step 5) wheel(x,15,6+x/8,paint); rect(2,14,28,2,light) }
+            54 -> { plate(7,6,18,16); rect(10,10,12,5,ink); rect(11+lift,11,6,3,cyan); piston(2,10); piston(24,10); rect(15,2,2,6,yellow) }
             32 -> { wheel(16,15,10,cyan); for(x in listOf(4,22)) plate(x,9,6,13,fire) }
         }
         // Output port rotates with the machine.
