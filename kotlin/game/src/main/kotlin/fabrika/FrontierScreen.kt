@@ -52,7 +52,7 @@ internal class FrontierScreen(val sim:Frontier) {
     private enum class Order { SCOUT, MINE, BUILD, HOUSE }
     private var plot=-1
     private var order=Order.SCOUT
-    private var note="КАСАНИЕ - РАЗВЕДКА    /    РУДА - ДОБЫЧА    /    ТЯНИ КАРТУ"
+    private var note="КОСНИСЬ ЗДАНИЯ ДЛЯ ВХОДА / РУДА - ДОБЫЧА / ЗЕМЛЯ - РАЗВЕДКА"
     private fun sx(x:Float)=((x-cx)*size+600).roundToInt()
     private fun sy(y:Float)=((y-cy)*size+340).roundToInt()
     private fun focus(x:Float,y:Float) {
@@ -99,6 +99,19 @@ internal class FrontierScreen(val sim:Frontier) {
         if(g.home.site>=0 && abs(x-g.home.site%256)<=1 && abs(y-g.home.site/256)<=1 && order==Order.SCOUT) {
             g.room.enter(g)
             return
+        }
+        if(order==Order.SCOUT) {
+            fun near(site:Int)=site>=0 && abs(x-site%256)<=1 && abs(y-site/256)<=1
+            val building=when {
+                near(Frontier.BASE) -> Building.HQ
+                near(g.quarry.furnace) -> Building.FOUNDRY
+                near(sim.worksSite) -> Building.WORKS
+                else -> null
+            }
+            if(building!=null) {
+                g.room.enter(g,building)
+                return
+            }
         }
         if(order!=Order.BUILD && sim.ore[i]==0) {
             for(b in max(0,y-1)..min(255,y+2)) for(a in max(0,x-1)..min(255,x+1)) {
@@ -288,6 +301,8 @@ internal class FrontierScreen(val sim:Frontier) {
 
     private fun FactoryGame.industry() {
         val q=quarry
+        val plant=sim.worksSite
+        sprite(12,sx((plant%256).toFloat()),sy((plant/256).toFloat()),(size*2.35f).toInt(),shadow=true)
         sprite(0,sx(128f),sy(128f),(size*3.5f).toInt(),shadow=true)
         pulse.a=.5f+.5f*sin(clock*3f)
         block(sx(128f),sy(128f)-(size*.51f).toInt(),max(3,(size*.21f).toInt()),4,pulse)
@@ -488,6 +503,6 @@ internal class FrontierScreen(val sim:Frontier) {
                 focus(128f,128f)
             }
         }
-        command(4,12,"ФАБРИКА","В ЦЕХ >") { screen="factory" }
+        command(4,12,"ФАБРИКА","ВОЙТИ >") { room.enter(g,Building.WORKS) }
     }
 }

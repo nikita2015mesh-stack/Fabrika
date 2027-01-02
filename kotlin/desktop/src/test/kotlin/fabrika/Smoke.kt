@@ -240,7 +240,7 @@ fun main() {
             furnish(11,2,4)
             furnish(2,5,2)
             furnish(2,5,3)
-            check(game.home.tiles[3*Home.W+5]==Home.WALL)
+            check(game.home.tiles[Home.oldCell(3*13+5)]==Home.WALL)
             tap(980,130,"home")
             val gears=game.world.gears
             tap(466,258,"home")
@@ -251,9 +251,26 @@ fun main() {
             repeat(12) { game.renderFrame(.1f) }
             check(game.screen=="frontier")
             tap(90,110,"home")
-            check(game.home.tiles[2*Home.W+6]==5)
+            check(game.home.tiles[Home.oldCell(2*13+6)]==5)
             tap(1060,36,"frontier")
-            tap(1080,685,"factory")
+            tap(100,680,"frontier")
+            tap(600,340,"home")
+            frame("hq")
+            tap(1070,520,"home")
+            repeat(40) { game.renderFrame(.1f) }
+            frame("hq-north")
+            tap(1060,36,"frontier")
+            tap(760,340,"home")
+            frame("foundry")
+            tap(1070,330,"home")
+            repeat(12) { game.renderFrame(.1f) }
+            check(game.quarry.copper)
+            tap(1060,36,"frontier")
+            tap(680,220,"home")
+            frame("works")
+            tap(1070,330,"home")
+            repeat(12) { game.renderFrame(.1f) }
+            check(game.screen=="factory")
             game.world.plates=1000
             game.world.gears=100
             game.world.engines=100

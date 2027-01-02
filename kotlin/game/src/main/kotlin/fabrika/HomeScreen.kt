@@ -6,7 +6,13 @@ import com.badlogic.gdx.graphics.Color
 import com.badlogic.gdx.graphics.Texture
 import kotlin.math.*
 
-internal class HomeScreen(private val h:Home) {
+internal class HomeScreen(private val house:Home) {
+    private var h=house
+    private val residential get()=h.building==Building.HOME
+    private var cameraX=0
+    private var cameraY=0
+    private val floorColor=mapOf(Building.HQ to Color.valueOf("2c505b"),
+        Building.WORKS to Color.valueOf("38495b"),Building.FOUNDRY to Color.valueOf("594237"))
     private val art=Texture(Gdx.files.internal("home.png"),true).apply {
         setFilter(Texture.TextureFilter.MipMapLinearLinear,Texture.TextureFilter.Linear)
     }
@@ -28,8 +34,8 @@ internal class HomeScreen(private val h:Home) {
     private var progress=0f
     private var pending=-1
     private var clock=0f
-    private fun x(i:Int)=82+i%Home.W*64
-    private fun y(i:Int)=130+i/Home.W*64
+    private fun x(i:Int)=82+i%Home.W*64-cameraX
+    private fun y(i:Int)=130+i/Home.W*64-cameraY
 
     fun icon(g:FactoryGame,id:Int,cx:Int,cy:Int,size:Int,tint:Color=Color.WHITE,flip:Boolean=false) {
         g.batch.color=tint
@@ -39,10 +45,12 @@ internal class HomeScreen(private val h:Home) {
     }
     fun dispose()=art.dispose()
 
-    fun enter(g:FactoryGame) {
+    fun enter(g:FactoryGame,building:Building=Building.HOME) {
+        h=if(building==Building.HOME) house else Home(building)
         g.screen="home"
         tool=0
-        message="КОСНИСЬ ПОЛА ДЛЯ ХОДЬБЫ ИЛИ ВЫБЕРИ ПРЕДМЕТ СПРАВА"
+        message=if(residential) "КОСНИСЬ ПОЛА ДЛЯ ХОДЬБЫ ИЛИ ВЫБЕРИ ПРЕДМЕТ СПРАВА"
+            else "ИДИ КАСАНИЕМ ИЛИ WASD / СПРАВА ВЫБЕРИ СТАНЦИЮ ДЛЯ ПЕРЕХОДА"
         stop()
         g.save()
     }
@@ -58,7 +66,17 @@ internal class HomeScreen(private val h:Home) {
     }
     private fun interact(g:FactoryGame,i:Int) {
         val q=g.quarry
+        if(h.building==Building.WORKS && h.tiles[i]==8) {
+            if(i%Home.W==15 && i/Home.W==3) g.garage() else g.screen="factory"
+            g.save()
+            return
+        }
         message=when(h.tiles[i]) {
+            11 -> if(h.building==Building.FOUNDRY) {
+                q.copper=!q.copper
+                g.save()
+                if(q.copper) "ПЕЧЬ / 2 МЕДИ + УГОЛЬ > ШЕСТЕРНЯ" else "ПЕЧЬ / 2 ЖЕЛЕЗА + УГОЛЬ > 3 СЛИТКА"
+            } else "ГЕНЕРАТОР"
             5 -> if(g.world.plates<2) "ДЛЯ ШЕСТЕРНИ НУЖНО 2 СЛИТКА" else {
                 g.world.plates-=2
                 g.world.gears++
@@ -87,8 +105,8 @@ internal class HomeScreen(private val h:Home) {
         } else if(h.tiles[i]==Home.FLOOR) {
             path.addAll(checkNotNull(h.route(i)))
         } else if(h.tiles[i] in 4..11) {
-            val route=h.tiles.indices.filter { h.adjacent(i,it) }.mapNotNull { h.route(it) }.minByOrNull { it.size }
-            if(route!=null) { path.addAll(route); pending=i }
+            val route=h.approach(i)
+            if(route!=null) { path.addAll(route); pending=i; message="ИДУ / "+(h.stations[i] ?: names[h.tiles[i]]) }
         }
     }
 
@@ -109,6 +127,7 @@ internal class HomeScreen(private val h:Home) {
                 else -> return
             }
             val i=h.player+step
+            if(i==Home.ENTRY+Home.W && h.player==Home.ENTRY) { exit(g); return }
             if(i !in h.tiles.indices || h.tiles[i]!=Home.FLOOR || !h.adjacent(h.player,i)) return
             path.add(i)
         }
@@ -125,15 +144,14 @@ internal class HomeScreen(private val h:Home) {
     fun draw(g:FactoryGame,dt:Float)=with(g) {
         clock+=dt
         walk(g,dt)
-        // Finish the exit frame before returning to the map.
+        val a=h.player
+        val b=path.firstOrNull() ?: a
+        cameraX=((a%Home.W+(b%Home.W-a%Home.W)*progress-6)*64).roundToInt().coerceIn(0,(Home.W-13)*64)
+        cameraY=((a/Home.W+(b/Home.W-a/Home.W)*progress-3)*64).roundToInt().coerceIn(0,(Home.H-8)*64)
         box(0,0,1200,720,ink)
-        box(0,0,1200,76,panel)
-        icon(g,3,44,37,62)
-        text("МОЙ ДОМ",175,38,21,gold)
-        text("СЛИТКИ ${world.plates}    ШЕСТЕРНИ ${world.gears}",610,38,15,pale)
-        btn(936,9,246,61,"НА КАРТУ >") { exit(g) }
         for(i in h.tiles.indices) {
             val px=x(i); val py=y(i)
+            if(px !in 10..935 || py !in 35..665) continue
             val item=h.tiles[i]
             if(item==0) {
                 if(i==Home.ENTRY+Home.W) icon(g,15,px,py,63)
@@ -142,15 +160,25 @@ internal class HomeScreen(private val h:Home) {
                     text("+",px,py,18,mint)
                 } else box(px-2,py-2,4,4,panel)
             } else {
-                box(px-32,py-32,64,64,wood)
-                icon(g,12,px,py,78)
+                if(residential) {
+                    box(px-32,py-32,64,64,wood)
+                    icon(g,12,px,py,78)
+                } else {
+                    box(px-32,py-32,64,64,panel)
+                    box(px-31,py-31,62,62,floorColor.getValue(h.building))
+                    box(px-28,py-28,3,3,edge)
+                    box(px+25,py+25,3,3,edge)
+                    if(i%Home.W==15 || i/Home.W==10) box(px-31,py+23,62,3,gold)
+                }
             }
-            hit(px-32,py-32,64,64) { tap(g,i) }
+            if(item!=0 || residential || i==Home.ENTRY+Home.W)
+                hit(px-32,py-32,64,64) { tap(g,i) }
         }
         for(i in h.tiles.indices) {
             val item=h.tiles[i]
             if(item==0) continue
             val px=x(i); val py=y(i)
+            if(px !in 10..935 || py !in 35..665) continue
             fun empty(j:Int)=j !in h.tiles.indices || !h.adjacent(i,j) || h.tiles[j]==0
             if(empty(i-Home.W)) {
                 box(px-33,py-43,66,16,panel)
@@ -163,17 +191,46 @@ internal class HomeScreen(private val h:Home) {
             if(item!=Home.FLOOR) {
                 icon(g,item,px+2,py+4,65,shadow)
                 icon(g,item,px,py-3,65)
+                if(i in h.stations) box(px-23,py+26,46,4,mint)
             }
         }
         for(i in path) box(x(i)-4,y(i)-4,8,8,mint)
-        val a=h.player
-        val b=path.firstOrNull() ?: a
         val px=x(a)+((x(b)-x(a))*progress).roundToInt()
         val py=y(a)+((y(b)-y(a))*progress).roundToInt()
         box(px-18,py+18,36,9,shadow)
         val bob=if(a==b) (1.6f*sin(clock*3)).toInt() else (5*sin(progress*PI)).toInt()
         icon(g,facing,px,py-6-bob,69,flip=left)
-        val options=listOf(0)+tools
+        box(0,0,1200,76,panel)
+        box(900,76,300,644,ink)
+        box(0,638,900,82,ink)
+        hit(0,0,1200,76) {}
+        hit(900,76,300,644) {}
+        hit(0,638,900,82) {}
+        icon(g,h.building.icon,44,37,62)
+        text(h.building.title,175,38,19,gold)
+        text("СЛИТКИ ${world.plates}    ШЕСТЕРНИ ${world.gears}",610,38,15,pale)
+        btn(936,9,246,61,"НА КАРТУ >") { exit(g) }
+        if(!residential) {
+            text("ПЛАН ЗДАНИЯ",1050,105,14,gold)
+            for(i in h.tiles.indices) {
+                val color=when {
+                    i==a -> gold
+                    i in h.stations -> mint
+                    h.tiles[i]==0 -> continue
+                    h.tiles[i]==Home.FLOOR -> edge
+                    else -> pale
+                }
+                box(924+i%Home.W*8,130+i/Home.W*8,7,7,color)
+            }
+            for((n,i) in h.stations.keys.withIndex()) {
+                val top=304+n*64
+                btn(916,top,270,60,"") { tap(g,i) }
+                icon(g,h.tiles[i],946,top+28,49)
+                text(h.stations.getValue(i),1076,top+28,13,if(i==pending) mint else Color.WHITE)
+            }
+            btn(916,565,270,60,"К ВЫХОДУ") { tap(g,Home.ENTRY+Home.W) }
+        }
+        val options=if(residential) listOf(0)+tools else emptyList()
         for((n,id) in options.withIndex()) {
             val l=918+n%2*135
             val t=90+n/2*91

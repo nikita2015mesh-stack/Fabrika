@@ -10,6 +10,27 @@ class HomeTest {
     private val f=Factory()
     private val site=Frontier.BASE-5
 
+    @Test fun eachBuildingHasReachableRooms() {
+        for(b in Building.entries) {
+            val room=Home(b)
+            for(i in room.tiles.indices) {
+                if(room.tiles[i]==Home.FLOOR) assertNotNull("$b floor $i",room.route(i))
+                if(room.tiles[i] in 4..11) assertNotNull("$b object $i",room.approach(i))
+            }
+            assertTrue(room.tiles.count { it==Home.FLOOR }>100)
+        }
+    }
+
+    @Test fun migrateOldRoom() {
+        val old=IntArray(104)
+        for(y in 2..6) for(x in 3..9) old[y*13+x]=Home.FLOOR
+        old[30]=5
+        home.restore("$site,84,"+old.joinToString("") { it.toString(16) },map)
+        assertEquals(Home.ENTRY,home.player)
+        assertEquals(5,home.tiles[Home.oldCell(30)])
+        assertEquals(35,home.tiles.count { it!=0 })
+    }
+
     @Test fun siteCostsOnceAndIsReserved() {
         assertFalse(home.build(Frontier.BASE,map,q,f))
         assertTrue(home.build(site,map,q,f))
@@ -23,7 +44,7 @@ class HomeTest {
 
     @Test fun expansionFurniturePathAndRestore() {
         assertTrue(home.build(site,map,q,f))
-        val room=4*Home.W+2
+        val room=Home.oldCell(4*13+2)
         assertTrue(home.edit(room,Home.FLOOR).isEmpty())
         assertTrue(home.edit(room+1,Home.WALL).isNotEmpty())
         assertTrue(home.edit(room,5).isEmpty())

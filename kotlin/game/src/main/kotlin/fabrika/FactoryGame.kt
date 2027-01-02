@@ -73,6 +73,7 @@ class FactoryGame(private val preferencesName:String="factory-kotlin-v1") : ktx.
         room=HomeScreen(home)
         field=FrontierScreen(frontier)
         restore()
+        frontier.locateWorks(quarry.furnace)
         Gdx.input.inputProcessor = object : InputAdapter() {
             override fun touchDown(x: Int, y: Int, pointer: Int, button: Int): Boolean {
                 val p = view.unproject(Vector2(x.toFloat(),y.toFloat()))

@@ -99,6 +99,13 @@ class Frontier {
             }
     }
     fun visible(i:Int)=distance(i,BASE)<=100 || distance(i,scout.cell)<=49
+    var worksSite=BASE-3*N+2
+        private set
+    fun locateWorks(furnace:Int) {
+        // Keep existing buildings in old saves, then reserve a free plot.
+        worksSite=intArrayOf(2,-1,5,-4,7).map { BASE-3*N+it }
+            .first { distance(it,homeSite)>4 && distance(it,furnace)>4 }
+    }
     var homeSite=-1
         internal set
     fun passable(i:Int)=i!=homeSite && i in terrain.indices && terrain[i]!=WATER && terrain[i]!=ROCK

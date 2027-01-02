@@ -2,11 +2,16 @@ package fabrika
 
 import kotlin.math.abs
 
-class Home {
+enum class Building(val title:String,val icon:Int) {
+    HOME("МОЙ ДОМ",3), HQ("ШТАБ",8), FOUNDRY("ПЛАВИЛЬНЯ",11), WORKS("ФАБРИКА",5)
+}
+
+class Home(val building:Building=Building.HOME) {
     companion object {
-        const val W=13
-        const val H=8
-        const val ENTRY=6*W+6
+        const val W=31
+        const val H=20
+        const val ENTRY=18*W+15
+        fun oldCell(i:Int)=(i/13+12)*W+9+i%13
         const val FLOOR=12
         const val WALL=13
         const val REMOVE=14
@@ -17,16 +22,72 @@ class Home {
     val tiles=IntArray(W*H)
     var player=ENTRY
         private set
-    init {
-        for(y in 2..6) for(x in 3..9) tiles[y*W+x]=FLOOR
+    val stations=linkedMapOf<Int,String>()
+    private fun hall(x1:Int,y1:Int,x2:Int,y2:Int) {
+        for(y in y1..y2) for(x in x1..x2) tiles[y*W+x]=FLOOR
     }
+    private fun station(x:Int,y:Int,id:Int,title:String) {
+        val i=y*W+x
+        tiles[i]=id
+        stations[i]=title
+    }
+    init {
+        hall(12,14,18,18)
+        if(building==Building.HOME) {
+            hall(19,16,21,16)
+            hall(22,11,28,18)
+            hall(24,9,25,10)
+            hall(15,3,28,8)
+        } else {
+            hall(14,3,16,17)
+            hall(3,10,27,11)
+            hall(11,13,19,18)
+            when(building) {
+                Building.HQ -> {
+                    hall(9,1,21,7); hall(1,6,9,14); hall(21,5,29,16)
+                    station(15,14,8,"РАЗВЕДКА")
+                    station(4,8,6,"ЗАПАСЫ")
+                    station(25,7,5,"ВЕРСТАК")
+                    station(15,3,8,"ЦЕНТР СВЯЗИ")
+                }
+                Building.FOUNDRY -> {
+                    hall(5,1,25,6); hall(1,8,10,17); hall(20,8,29,17)
+                    station(15,14,11,"РЕЖИМ ПЕЧИ")
+                    station(5,12,6,"СЫРЬЕ")
+                    station(24,12,5,"ВЕРСТАК")
+                    station(15,3,11,"ПЛАВКА")
+                }
+                Building.WORKS -> {
+                    hall(1,1,29,6); hall(2,8,9,15); hall(21,8,28,15)
+                    station(15,14,8,"ЛИНИИ")
+                    station(4,9,6,"СКЛАД")
+                    station(26,9,5,"ВЕРСТАК")
+                    station(15,3,8,"ТАНКОВЫЙ ЦЕХ")
+                }
+                else -> error("Unknown building")
+            }
+            // Fixed machinery leaves a clear central aisle and cross passages.
+            for(y in listOf(2,5,8,13,16)) for(x in 2..28 step 4) {
+                val i=y*W+x
+                if(tiles[i]!=FLOOR || x in 13..17 || i in stations) continue
+                tiles[i]=when(building) {
+                    Building.HQ -> listOf(7,8,9,10)[(x+y)%4]
+                    Building.FOUNDRY -> if(y==5 || y==13) 11 else 6
+                    else -> if(y==5 || y==13) 5 else 10
+                }
+            }
+        }
+    }
+
+    fun approach(i:Int)=tiles.indices.filter { adjacent(i,it) }
+        .mapNotNull { route(it) }.minByOrNull { it.size }
 
     fun allowed(i:Int,map:Frontier,q:Quarry):Boolean {
         if(site!=-1 || i !in map.seen.indices || !map.seen[i] ||
             Frontier.distance(i,Frontier.BASE) !in 16..64) return false
         for(dy in -1..1) for(dx in -1..1) {
             val j=i+dy*Frontier.N+dx
-            if(map.terrain[j]!=0 || map.ore[j]!=0 || j==q.furnace) return false
+            if(j==map.worksSite || map.terrain[j]!=0 || map.ore[j]!=0 || j==q.furnace) return false
         }
         return !map.scout.uses(i) && !q.uses(i)
     }
@@ -112,11 +173,16 @@ class Home {
     fun encode()="$site,$player,"+tiles.joinToString("") { it.digitToChar(16).toString() }
     fun restore(data:String,map:Frontier) {
         val fields=data.split(',')
-        if(fields.size!=3 || fields[2].length!=tiles.size) return
+        if(fields.size!=3) return
+        val legacy=fields[2].length==13*8
+        if(!legacy && fields[2].length!=tiles.size) return
         val pos=fields[0].toIntOrNull() ?: return
-        val hero=fields[1].toIntOrNull() ?: return
+        val index=fields[1].toIntOrNull() ?: return
+        if(index !in fields[2].indices) return
+        val hero=if(legacy) oldCell(index) else index
         if(!map.passable(pos) || Frontier.distance(pos,Frontier.BASE) !in 16..64 || hero !in tiles.indices) return
-        val saved=IntArray(tiles.size) { fields[2][it].digitToIntOrNull(16) ?: return }
+        val saved=IntArray(tiles.size)
+        for(j in fields[2].indices) saved[if(legacy) oldCell(j) else j]=fields[2][j].digitToIntOrNull(16) ?: return
         if(saved[hero]!=FLOOR || saved[ENTRY]!=FLOOR || saved.any { it!=0 && it !in 4..13 }) return
         saved.copyInto(tiles)
         site=pos
