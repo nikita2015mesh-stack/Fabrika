@@ -12,6 +12,7 @@ internal class Studio(val g: FactoryGame) {
     var screen: String
         get() = g.screen
         set(value) { g.screen = value; page = 0; note = ""; cancelDrag() }
+    val hall = TankHall()
     var page = 0
     var back = "design"
     var note = ""
@@ -65,7 +66,8 @@ internal class Studio(val g: FactoryGame) {
     fun drag(p:Vector2) { motion?.invoke(p) }
     fun up(p:Vector2) { finish?.invoke(p); cancelDrag() }
     fun zoom(f:Float,delta:Vector2) {
-        if (screen in listOf("design","production","test","release")) {
+        if (screen=="garage" || screen=="assembly") hall.zoom(f,delta)
+        else if (screen in listOf("design","production","test","release")) {
             scale = (scale*f).coerceIn(.32f,5f)
             pan.add(delta)
         }
@@ -147,17 +149,7 @@ internal class Studio(val g: FactoryGame) {
         time += dt
         text("СЛИТКИ ${world.plates}       ШЕСТЕРНИ ${world.gears}       МОТОРЫ ${world.engines}",600,22,14,gold)
         when (screen) {
-            "garage" -> {
-                text("ТАНКОВЫЙ ЦЕХ  /  ВЫПУЩЕНО ${shop.tanks}",600,81,22,mint)
-                tank(samples[0],250,109,700,310,time*.25f,.37f)
-                btn(36,436,376,88,"С НУЛЯ") { hull = Hull(); step = 0; lesson = -1f; this@Studio.screen = "hull" }
-                btn(412,436,376,88,"ПО ОБРАЗЦУ") { this@Studio.screen = "samples" }
-                btn(788,436,376,88,"МОИ ЧЕРТЕЖИ") { this@Studio.screen = "plans" }
-                btn(36,535,752,70,"АРЕНА / БОТ ИЛИ ДВА ИГРОКА") { arena() }
-                btn(788,535,376,70,"ВОКСЕЛИ / ПРОТОТИП") { this@Studio.screen = "voxels" }
-                btn(36,617,376,70,"< ФАБРИКА") { this@Studio.screen = "factory" }
-                if (shop.plans.isNotEmpty()) btn(412,617,752,70,"ПРОДОЛЖИТЬ / "+shop.current.name) { open(shop.index) }
-            }
+            "garage","assembly" -> hall.draw(this@Studio,dt)
             "samples","plans" -> {
                 val sample = screen == "samples"
                 val plans = if (sample) samples else shop.plans
@@ -177,6 +169,22 @@ internal class Studio(val g: FactoryGame) {
             }
             "design" -> design()
             "production","release","test" -> production(dt)
+            "quote" -> {
+                val price=shop.remaining()
+                val enough=world.plates>=price.p && world.gears>=price.g && world.engines>=price.e
+                text("АВТОСБОРКА / "+doc.name.take(28),600,93,19,mint)
+                tank(doc,260,120,680,320,.65f,.4f)
+                text("ОСТАЛОСЬ УЗЛОВ "+(doc.parts.size-doc.paid.size),600,465,16)
+                text("СЛИТКИ ${price.p}    ШЕСТЕРНИ ${price.g}    МОТОРЫ ${price.e}",600,512,17,gold)
+                text(if(enough) note else "НЕ ХВАТАЕТ РЕСУРСОВ / ПОПОЛНИ ЗАПАСЫ В МИРЕ",600,565,14,Color.SALMON)
+                btn(22,615,366,75,"НАЗАД") { this@Studio.screen="production" }
+                btn(414,615,366,75,"В МИР") { this@Studio.screen="frontier" }
+                if(enough) btn(806,615,366,75,"ЗАПУСТИТЬ ЛИНИЮ") {
+                    if(shop.assemble(world)) { save(); hall.start(this@Studio) }
+                    else if(Balance.check(doc).any { it.critical }) list("issues")
+                    else note="ПРОВЕРЬ КРЕПЛЕНИЯ"
+                }
+            }
             "bench" -> bench()
             "hull" -> hullScreen(dt)
             "turret" -> turret.draw(this@Studio)

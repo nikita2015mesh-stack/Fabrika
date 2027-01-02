@@ -7,8 +7,8 @@ android {
         applicationId = 'com.fabrika.mobile.kotlin'
         minSdk = 31
         targetSdk = 36
-        versionCode = 3
-        versionName = '0.2-voxel-city-build.3'
+        versionCode = 4
+        versionName = '0.2-voxel-city-build.4'
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_21

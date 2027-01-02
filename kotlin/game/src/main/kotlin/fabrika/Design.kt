@@ -86,6 +86,7 @@ private fun Studio.handleDown(p:Part,start:Vec):Boolean {
 
 internal fun Studio.down(p:Vector2,button:Int) {
     when(screen) {
+        "garage","assembly" -> return hall.down(this,p)
         "hull" -> return hullDown(p)
         "turret" -> return turret.down(this,p)
         "sketch" -> return sketchDown(p)

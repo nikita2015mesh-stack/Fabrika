@@ -76,11 +76,36 @@ class Workshop {
         return true
     }
 
-    fun release(f: Factory): Boolean {
-        if (current.parts.any { it.id !in current.paid } || Balance.check(current).any { it.critical }) return false
+    fun remaining() = Balance.total(current.parts.filterNot { it.id in current.paid })
+
+    // Validate the entire dependency chain and budget before spending anything.
+    fun assemble(f:Factory):Boolean {
+        if(current.parts.isEmpty() || Balance.check(current).any { it.critical }) return false
+        val cost=remaining()
+        if(f.plates<cost.p || f.gears<cost.g || f.engines<cost.e) return false
+        val mounted=current.paid.keys.toMutableSet()
+        val pending=current.parts.filterNot { it.id in mounted }.toMutableList()
+        while(pending.isNotEmpty()) {
+            val part=pending.firstOrNull { mounted.containsAll(it.dependencies()) } ?: return false
+            mounted.add(part.id)
+            pending.remove(part)
+        }
+        f.plates-=cost.p
+        f.gears-=cost.g
+        f.engines-=cost.e
+        complete()
+        return true
+    }
+
+    private fun complete() {
         current.work.clear()
         current.paid.clear()
         tanks++
+    }
+
+    fun release(f: Factory): Boolean {
+        if (current.parts.any { it.id !in current.paid } || Balance.check(current).any { it.critical }) return false
+        complete()
         return true
     }
 

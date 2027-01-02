@@ -51,12 +51,6 @@ internal class Belts {
         batch.draw(if(curve==0) straight else bend,x-r,720-y-r,r,r,size.toFloat(),size.toFloat(),1f,1f,-90f*d,
             0,0,305,305,false,curve<0)
     }
-    fun loads(batch:SpriteBatch,f:Factory,land:Int,scroll:Int,phase:Float) {
-        for(i in land*50 until land*50+50) {
-            if(f.cargo[i]==0 || !Factory.rotary(f.kind[i])) continue
-            load(batch,f,i,68+i%10*96+land*FactoryMap.WIDTH-scroll,592-i%50/10*96,96,phase)
-        }
-    }
     fun load(batch:SpriteBatch,f:Factory,i:Int,cx:Int,cy:Int,size:Int,phase:Float) {
         val t=if(f.waiting[i]) 1f else phase
         val curve=f.curve(i)

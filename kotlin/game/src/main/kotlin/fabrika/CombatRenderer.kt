@@ -8,7 +8,7 @@ import kotlin.math.*
 
 private const val WIDTH = 256
 private const val HEIGHT = 144
-private val models = arrayOfNulls<CombatRenderer>(2)
+private val models = arrayOfNulls<CombatRenderer>(5)
 private var lastModel: CombatRenderer? = null
 
 fun disposeTanks() {
@@ -21,9 +21,9 @@ fun tankHit(x: Int, y: Int) = lastModel?.hit(x,y) ?: 0
 
 fun FactoryGame.tank(plan: Plan, x: Int, y: Int, w: Int, h: Int, yaw: Float, pitch: Float,
                      enemy: Boolean = false, turret: Float = 0f,
-                     selected: Int = 0, zoom: Float = 1f, aux: Float = 0f, mode: Int = 0, build: Boolean = false) {
+                     selected: Int = 0, zoom: Float = 1f, aux: Float = 0f, mode: Int = 0, build: Boolean = false, hallLayer: Int = 0) {
     if (w <= 0 || h <= 0) return
-    val slot = if (enemy) 1 else 0
+    val slot = if (hallLayer>0) hallLayer+1 else if (enemy) 1 else 0
     val model = models[slot] ?: CombatRenderer().also { models[slot] = it }
     lastModel = model
     val key = ModelKey(plan,plan.parts.hashCode(),yaw,pitch,zoom*1.42f,enemy,turret,aux,selected,

@@ -21,14 +21,8 @@ class FactoryGame(private val preferencesName:String="factory-kotlin-v1") : ktx.
     private val gold = Color.valueOf("ffcc63")
     private val teal = Color.valueOf("285d63")
     private val hint = Color.valueOf("a6c5d6")
-    private var tool = 1
-    private var page = 0
-    private val pages=(Factory.names.size+10)/11
     private var catalogPage = 0
-    private val map = FactoryMap()
     private var phase = 0f
-    private var message = "ПОСТАВЬ БУР НА РУДУ, СПРАВА ЛЕНТУ И ПЕЧЬ"
-
     var shop = Workshop()
     val samples = List(5) { Plan.sample(it) }
     var screen = "frontier"
@@ -40,8 +34,6 @@ class FactoryGame(private val preferencesName:String="factory-kotlin-v1") : ktx.
     private val combat = CombatScreen()
     private val streets = CityScreen()
     private val studio = Studio(this)
-    private var paused = false
-    private var direction = 0
     private data class Hit(val x:Int,val y:Int,val w:Int,val h:Int,val action:()->Unit)
     private val hits = mutableListOf<Hit>()
     val fingers = mutableMapOf<Int,Vector2>()
@@ -82,12 +74,12 @@ class FactoryGame(private val preferencesName:String="factory-kotlin-v1") : ktx.
                 if (p.x !in 0f..1200f || p.y !in 0f..720f) return false
                 p.y = 720-p.y
                 fingers[pointer] = p
-                if (fingers.size > 1 && screen != "city" && screen != "voxels") { field.cancel(); map.cancel(); studio.cancelDrag(); return true }
+                if (fingers.size > 1 && screen != "city" && screen != "voxels") { field.cancel(); studio.cancelDrag(); return true }
                 val buttonHit = hits.lastOrNull { p.x >= it.x && p.x < it.x+it.w && p.y >= it.y && p.y < it.y+it.h }
                 if (buttonHit != null) {
                     hits.clear()
                     buttonHit.action()
-                } else if (screen == "factory") tap(p.x.toInt(),p.y.toInt())
+                }
                 else if(screen=="frontier") field.down(p)
                 else studio.down(p,button)
                 return true
@@ -96,11 +88,6 @@ class FactoryGame(private val preferencesName:String="factory-kotlin-v1") : ktx.
                 val old = fingers[pointer] ?: return false
                 val p = view.unproject(Vector2(x.toFloat(),y.toFloat()))
                 p.y = 720-p.y
-                if(screen=="factory") {
-                    map.drag(p.x.toInt(),p.y.toInt(),world.surveyed)
-                    fingers[pointer]=p
-                    return true
-                }
                 val other = fingers.entries.firstOrNull { it.key != pointer }?.value
                 if(screen=="frontier") field.drag(old,p,other)
                 else if (other != null) studio.zoom(p.dst(other)/old.dst(other).coerceAtLeast(1f),p.cpy().sub(old).scl(.5f))
@@ -109,10 +96,6 @@ class FactoryGame(private val preferencesName:String="factory-kotlin-v1") : ktx.
                 return true
             }
             override fun scrolled(amountX:Float,amountY:Float):Boolean {
-                if(screen=="factory") {
-                    map.jump(map.scroll+((amountX+amountY)*192).toInt(),world.surveyed)
-                    return true
-                }
                 if(screen=="frontier") { field.zoom(if(amountY>0) .84f else 1.2f); return true }
                 studio.zoom(if (amountY>0) .84f else 1.2f,Vector2())
                 return true
@@ -120,39 +103,16 @@ class FactoryGame(private val preferencesName:String="factory-kotlin-v1") : ktx.
             override fun keyDown(keycode:Int) = studio.key(keycode)
             override fun touchCancelled(x:Int,y:Int,pointer:Int,button:Int):Boolean {
                 fingers.remove(pointer)
-                field.cancel(); map.cancel()
+                field.cancel()
                 studio.cancelDrag()
                 return true
             }
             override fun touchUp(x:Int,y:Int,pointer:Int,button:Int):Boolean {
                 fingers.remove(pointer)
                 val p = view.unproject(Vector2(x.toFloat(),y.toFloat()))
-                if(screen=="factory") {
-                    map.release(p.x.toInt(),(720-p.y).toInt(),world.surveyed)?.let { i ->
-                        message=world.build(i,tool,direction).ifEmpty {
-                            save()
-                            "ПОВТОРНЫЙ ТАП ПОВОРАЧИВАЕТ / ТЯНИ КАРТУ ПАЛЬЦЕМ"
-                        }
-                    }
-                } else if(screen=="frontier") field.up(p.set(p.x,720-p.y),this@FactoryGame)
+                if(screen=="frontier") field.up(p.set(p.x,720-p.y),this@FactoryGame)
                 else studio.up(p.set(p.x,720-p.y))
                 return true
-            }
-        }
-    }
-
-    private fun tap(x: Int, y: Int) {
-        when {
-            FactoryMap.inside(x,y) || (x in 990..1179 && y in 370..437) -> map.down(x,y,world.surveyed)
-            x in 990..1179 && y in 288..355 -> {
-                val before=world.surveyed
-                message=world.explore()
-                if(before!=world.surveyed) message=Factory.regions[before]+" / ТЯНИ КАРТУ ВЛЕВО"
-                save()
-            }
-            x in 20..1174 && y in 580..703 -> {
-                val selection=page*11+(x-20)/105
-                if(selection in Factory.names.indices) choose(selection)
             }
         }
     }
@@ -160,30 +120,8 @@ class FactoryGame(private val preferencesName:String="factory-kotlin-v1") : ktx.
     private fun formula(r:Recipe) = goods[r.left]+(if (r.right==0) "" else " + "+goods[r.right])+" > "+goods[r.output]
 
     private fun choose(k:Int) {
-        if(screen=="fieldCatalog") {
-            field.select(k)
-            screen="frontier"
-            return
-        }
-        screen="factory"
-        tool=k
-        page=k/11
-        message=when(k) {
-            0 -> "СНОС ВОЗВРАЩАЕТ СТОИМОСТЬ"
-            1,8 -> {
-                val ore=Factory.ores[map.center]
-                goods[ore]+" > "+if(ore==1) "ПЕЧЬ" else Factory.process.filterNotNull().filter { it.left==ore || it.right==ore }.joinToString(" / ") { it.name }
-            }
-            2 -> "ЛЕНТЫ ИДУТ ЧЕРЕЗ БОКОВЫЕ ГРАНИЦЫ / ТАП ПОВОРАЧИВАЕТ"
-            6 -> "2 СЛИТКА > ШЕСТЕРНЯ / ПОВТОРНЫЙ ТАП = СТОП"
-            7 -> "ШЕСТ.+ > 2 МОТОРА ИЛИ 2 Ш. + 2 СЛ. > МОТОР"
-            12 -> "СКЛАД ЗАЧИСЛЯЕТ ПРОДУКЦИЮ В ОБЩИЙ ЗАПАС / ЦЕНА В ПОДСКАЗКЕ СТАНКА"
-            else -> Factory.process[k]?.let { r ->
-                val targets=Factory.process.filterNotNull().filter { it.left==r.output || it.right==r.output }
-                val price=Factory.storage[r.output]?.let { (stock,rate) -> "СКЛАД +$rate "+stock.label }
-                (listOfNotNull(formula(r),price)+targets.map { it.name }).joinToString(" / ")
-            } ?: "БУР > ЛЕНТА > ПЕЧЬ / ВЫХОД ПО СТРЕЛКЕ"
-        }
+        field.select(k)
+        screen="frontier"
     }
 
     private fun catalog() {
@@ -206,7 +144,7 @@ class FactoryGame(private val preferencesName:String="factory-kotlin-v1") : ktx.
                 text(label,x+237,y+95,minOf(12,265/label.length),hint)
             }
         }
-        btn(20,630,360,70,if(screen=="fieldCatalog") "< КАРТА" else "< ФАБРИКА") { screen=if(screen=="fieldCatalog") "frontier" else "factory" }
+        btn(20,630,360,70,"< КАРТА") { screen="frontier" }
         btn(400,630,360,70,"СНОС") { choose(0) }
         text("${world.plates} СЛ.  ${world.engines} М.",970,665,14,gold)
     }
@@ -286,10 +224,10 @@ class FactoryGame(private val preferencesName:String="factory-kotlin-v1") : ktx.
     override fun render() = renderFrame(Gdx.graphics.deltaTime.coerceAtMost(0.25f))
 
     fun renderFrame(dt:Float) {
-        if(!paused) { phase += dt*1.6f; frontier.step(dt); quarry.step(dt,world) }
+        phase += dt*1.6f; frontier.step(dt); quarry.step(dt,world)
         if (phase >= 1f) {
             phase--
-            world.tick()
+            world.steps++
             stations.tick()
             if (world.steps % 16 == 0) save()
         }
@@ -298,9 +236,8 @@ class FactoryGame(private val preferencesName:String="factory-kotlin-v1") : ktx.
         batch.begin()
         hits.clear()
         when (screen) {
-            "frontier" -> field.draw(this,if(paused) 0f else dt)
-            "factory" -> factory()
-            "catalog","fieldCatalog" -> catalog()
+            "frontier" -> field.draw(this,dt)
+            "fieldCatalog" -> catalog()
             "voxels" -> lab.draw(this,dt)
             "arena" -> combat.draw(this,dt)
             "city" -> streets.draw(this,dt)
@@ -309,92 +246,11 @@ class FactoryGame(private val preferencesName:String="factory-kotlin-v1") : ktx.
         batch.end()
     }
 
-    private val locked=Color(0.03f,0.05f,0.12f,.45f)
-    private val regionColors=listOf("a6c5d6","88ddbf","c5a5ee","ffb592","99a7c7","a7fafa","ed948c","92bafd","b8aaca","ceda92","ffa4d6","ffd481").map(Color::valueOf)
-    private val clip=com.badlogic.gdx.math.Rectangle(20f,160f,960f,480f)
-    private val bounds=com.badlogic.gdx.math.Rectangle()
-    private fun factory() {
-        with(world) {
-            text("СЛИТКИ $plates   ШЕСТЕРНИ $gears   МОТОРЫ $engines   СПЛАВ $alloy   ШЕСТ.+ $precision",666,22,14,gold)
-            text(message,600,54,minOf(13,1160/maxOf(1,message.length)),hint)
-            val first=map.scroll/FactoryMap.WIDTH
-            val last=(map.scroll+FactoryMap.WIDTH-1)/FactoryMap.WIDTH
-            batch.flush()
-            view.calculateScissors(batch.transformMatrix,clip,bounds)
-            if(com.badlogic.gdx.scenes.scene2d.utils.ScissorStack.pushScissors(bounds)) {
-                for (land in first..last) {
-                    for (cell in 0 until 50) {
-                        val i = land*50+cell
-                        val x = 68+cell%10*96+land*FactoryMap.WIDTH-map.scroll
-                        val y = 128+cell/10*96
-                        val k = kind[i]
-                        box(x-47,y-47,94,94,if (deposit[i]>0) teal else panel)
-                        tile(if (deposit[i]>0) 10 else 9,x,y,93,0,if (deposit[i]==1) gold else if(deposit[i]>0) belts.color(deposit[i]) else regionColors[land])
-                        val enabled=k !in 6..7 || branch[i]==0
-                        val frame=animationFrame(i,k,enabled)
-                        if (k==2) {
-                            belts.draw(batch,x,y,dir[i],curve(i))
-                            if(curve(i)==0) art.show(batch,k,x,y,96,dir[i],frame)
-                        } else if (k != 0) machine(k,x,y,84,dir[i],frame,enabled)
-                        if (k >= 10) {
-                            box(x-45,y-44,90,20,panel)
-                            text(Factory.names[k],x,y-34,minOf(8,88/Factory.names[k].length))
-                        }
-
-                        if (Factory.process[k]!=null) text("${a[i]} / ${b[i]}",x,y+32,10)
-                        if (k == 0 && deposit[i]>0) {
-                            box(x-43,y+17,86,22,panel)
-                            text(goods[deposit[i]],x,y+28,minOf(11,84/goods[deposit[i]].length))
-                        }
-                        if(land>=open) box(x-47,y-47,94,94,locked)
-                    }
-                    val left=20+land*FactoryMap.WIDTH-map.scroll
-                    if(land>0) box(left,80,3,480,gold)
-                }
-                for(land in first..last) belts.loads(batch,world,land,map.scroll,phase)
-                batch.flush()
-                com.badlogic.gdx.scenes.scene2d.utils.ScissorStack.popScissors()
-            }
-            btn(8,4,144,36,"< МИР") { screen="frontier"; paused=false }
-            btn(990,80,190,58,"ТАНКОВЫЙ ЦЕХ") { garage() }
-            btn(990,140,94,52,if (paused) "ПУСК" else "ПАУЗА") { paused = !paused }
-            btn(1086,140,94,52,listOf("ВПРАВО","ВНИЗ","ВЛЕВО","ВВЕРХ")[direction]) { direction=(direction+1)%4 }
-            text(Factory.names[tool],1085,222,14)
-            text("${Factory.costs[tool]} СЛ. ${Factory.motors[tool]} М.",1085,253,13,hint)
-            box(990,288,190,68,teal)
-            text(when {
-                open == Factory.regions.size -> "ВСЕ ОТКРЫТЫ"
-                surveyed == open -> "РАЗВЕДКА 8 СЛ."
-                open == 1 -> "30 СЛ. 3 Ш."
-                else -> "5 СПЛ. 2 М."
-            },1085,322,12)
-            box(990,370,190,68,panel)
-            val region=map.center
-            text(Factory.regions[region],1085,384,10,regionColors[region])
-            text(if(region>=open) "НУЖНА ПОКУПКА" else "< ТЯНИ  ${region+1}/$surveyed >",1085,407,10)
-            for(n in 0 until surveyed) box(1000+170*n/surveyed,423,170/surveyed-1,8,regionColors[n])
-            box(1000+170*map.scroll/(surveyed*FactoryMap.WIDTH),432,170/surveyed,4,gold)
-            btn(990,450,190,54,"КАТАЛОГ") { screen="catalog" }
-            btn(990,505,190,56,"СТАНКИ ${page+1}/$pages >") { page=(page+1)%pages }
-        }
-        for (j in 0..10) {
-            val k = page*11+j
-            if(k !in Factory.names.indices) break
-            val x = 72+j*105
-            box(x-51,580,102,124,if (tool == k) teal else panel)
-            if (tool == k) box(x-51,580,102,4,gold)
-            machine(k,x,617,60)
-            text(Factory.names[k],x,662,minOf(9,98/Factory.names[k].length))
-            text("${Factory.costs[k]}",x,686,12,gold)
-        }
-    }
-
     private val buffers get() = with(world) { listOf(deposit,kind,dir,cargo,material,branch,a,b) }
 
     fun save() {
         val prefs = Gdx.app.getPreferences(preferencesName)
         with(world) {
-            prefs.putInteger("scroll",map.scroll)
             prefs.putString("stats",listOf(plates,gears,engines,precision,alloy,steps,open,surveyed).joinToString(","))
             buffers.forEachIndexed { i, values -> prefs.putString("cells$i",values.joinToString(",")) }
         }
@@ -423,14 +279,13 @@ class FactoryGame(private val preferencesName:String="factory-kotlin-v1") : ktx.
         with(world) {
             plates = stats[0]; gears = stats[1]; engines = stats[2]; precision = stats[3]
             alloy = stats[4]; steps = stats[5]; open = stats[6]; surveyed = stats[7]
-            map.jump(prefs.getInteger("scroll",0),surveyed)
             buffers.forEachIndexed { i, values ->
                 prefs.getString("cells$i").split(",").map { it.toInt() }.toIntArray().copyInto(values)
             }
         }
     }
 
-    override fun pause() { fingers.clear(); field.cancel(); map.cancel(); studio.cancelDrag(); streets.dropTexture(); lab.dropTexture(); disposeTanks(); save() }
+    override fun pause() { fingers.clear(); field.cancel(); studio.cancelDrag(); streets.dropTexture(); lab.dropTexture(); disposeTanks(); save() }
     override fun dispose() {
         save()
         streets.dispose()

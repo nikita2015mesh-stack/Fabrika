@@ -34,11 +34,16 @@ internal fun Studio.production(dt:Float) {
             p.id in doc.paid -> g.btn(875,305,300,70,"СНЯТЬ") { draft=doc.copy(); remove=p.id; applyChanges() }
             shop.ready(p) -> {
                 g.btn(875,305,300,70,"ВЕРСТАК") { kit=Kit.pieces(p); held=-1; screen="bench" }
-                g.text("ДЕТАЛИ ${doc.work[p.id]?:0}/${Kit.pieces(p).size}",1025,409,15,mint)
+                g.text("ДЕТАЛИ ${doc.work[p.id]?:0}/${Kit.pieces(p).size}",1025,390,13,mint)
             }
             else -> g.text("СНАЧАЛА #"+p.dependencies().firstOrNull { it !in doc.paid },1025,335,15,Color.SALMON)
         }
         g.btn(875,495,300,60,"ДОСТУПНАЯ") { nextPart() }
+    }
+    if(doc.parts.any { it.id !in doc.paid }) {
+        val cost=shop.remaining()
+        g.btn(875,410,300,65,"АВТОСБОРКА") { screen="quote" }
+        g.text("$cost",1025,483,12,gold)
     }
     g.text(note,600,595,14,Color.SALMON)
     g.btn(20,553,245,65,if(solid) "ЧЕРТЕЖ 2D" else "В 3D") { solid=!solid }
@@ -46,7 +51,7 @@ internal fun Studio.production(dt:Float) {
     g.btn(295,640,270,66,"ПРОВЕРКА") { list("issues") }
     g.btn(570,640,220,66,"ЦЕНТР") { center() }
     g.btn(795,640,380,66,"ВЫПУСТИТЬ") {
-        if(shop.release(world)) { g.save(); screen="release"; center() }
+        if(shop.release(world)) { g.save(); hall.start(this) }
         else if(Balance.check(doc).any { it.critical }) list("issues")
         else note="СБОРКА НЕ ЗАВЕРШЕНА"
     }
@@ -149,5 +154,5 @@ internal fun Studio.bench() {
     g.text(lore.uppercase().replace('Ё','Е'),600,636,min(13,1140/max(1,lore.length)))
     g.btn(20,656,375,59,"< К МАШИНЕ") { screen="production" }
     if(n>0) g.btn(400,656,390,59,"СНЯТЬ ПОСЛЕДНЮЮ") { doc.work[selected]=n-1; held=-1; note=""; g.save() }
-    g.btn(795,656,380,59,"К ФАБРИКЕ") { screen="factory" }
+    g.btn(795,656,380,59,"В МИР") { screen="frontier" }
 }

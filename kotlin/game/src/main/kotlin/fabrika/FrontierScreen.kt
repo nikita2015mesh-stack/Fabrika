@@ -496,8 +496,7 @@ internal class FrontierScreen(val sim:Frontier) {
             buildMenu()
             return@with
         }
-        btn(10,80,195,58,"СТАРЫЕ ЛИНИИ") { screen="factory" }
-        btn(10,142,195,58,"ТАНКОВЫЙ ЦЕХ") { garage() }
+        btn(10,80,195,58,"ТАНКОВЫЙ ЦЕХ") { garage() }
         command(0,0,"БАЗА","К ЦЕНТРУ") { focus(128f,128f) }
         command(1,1,"РАЗВЕДЧИК","МАРШРУТ",order==Order.SCOUT) {
             order=Order.SCOUT; focus(scout.x,scout.y); note="ВЫБЕРИ ТОЧКУ ДЛЯ РАЗВЕДКИ"
